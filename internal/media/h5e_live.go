@@ -367,93 +367,6 @@ func decryptCMGLiveTS(data []byte) ([]byte, bool) {
 	return decryptLiveTSKind(data, true)
 }
 
-const h5eTailWindow = 8192
-
-// h5eCountPrefixEPB counts 00 00 03 {00..03} occurrences whose 0x03 byte
-// lies strictly before limit.
-func h5eCountPrefixEPB(b []byte, limit int) int {
-	if limit <= 0 {
-		return 0
-	}
-	count := 0
-	for i := 0; i+2 < limit && i+4 <= len(b); {
-		if b[i] == 0 && b[i+1] == 0 && b[i+2] == 3 && b[i+3] <= 3 {
-			count++
-			i += 3
-			continue
-		}
-		i++
-	}
-	return count
-}
-
-// h5ePrepareSliceForModule works around a window mismatch in CNTV_jsdecLive8:
-// it counts every 00 00 03 {00..03} across [0, len) to compute the returned
-// length (and zeroes that many trailing bytes), but only removes the 0x03
-// emulation-prevention byte when its index satisfies pos+2 >= len-8192.
-// For slices longer than 8192 bytes, collapse each prefix 00 00 03 03 once to
-// 00 00 03 and append one trailing zero byte per remaining prefix
-// 00 00 03 {00..03} so the module trims padding instead of real slice data.
-func h5ePrepareSliceForModule(nal []byte) []byte {
-	if len(nal) <= h5eTailWindow {
-		return nal
-	}
-	origLimit := len(nal) - h5eTailWindow
-	if h5eCountPrefixEPB(nal, origLimit) == 0 {
-		return nal
-	}
-	mod := make([]byte, 0, len(nal))
-	stripped := map[int]bool{}
-	drops := 0
-	for i := 0; i < len(nal); {
-		if i+2 < origLimit && i+4 <= len(nal) && nal[i] == 0 && nal[i+1] == 0 && nal[i+2] == 3 && nal[i+3] == 3 {
-			stripped[len(mod)] = true
-			mod = append(mod, 0, 0, 3)
-			drops++
-			i += 4
-			continue
-		}
-		mod = append(mod, nal[i])
-		i++
-	}
-	for {
-		pad := drops
-		for {
-			next := h5eCountPrefixEPB(mod, len(mod)+pad-h5eTailWindow)
-			if next == pad {
-				break
-			}
-			pad = next
-		}
-		limit := len(mod) + pad - h5eTailWindow
-		collapsed := false
-		for i := 0; i+4 <= len(mod) && i+2 < limit; i++ {
-			if !stripped[i] && mod[i] == 0 && mod[i+1] == 0 && mod[i+2] == 3 && mod[i+3] == 3 {
-				mod = append(mod[:i+3], mod[i+4:]...)
-				nextStripped := make(map[int]bool, len(stripped)+1)
-				nextStripped[i] = true
-				for k := range stripped {
-					if k > i {
-						nextStripped[k-1] = true
-					} else {
-						nextStripped[k] = true
-					}
-				}
-				stripped = nextStripped
-				drops++
-				collapsed = true
-				break
-			}
-		}
-		if !collapsed {
-			if pad > 0 {
-				mod = append(mod, make([]byte, pad)...)
-			}
-			return mod
-		}
-	}
-}
-
 func decryptLiveTSKind(data []byte, cmg bool) ([]byte, bool) {
 	available := H5EAvailable()
 	if cmg {
@@ -533,11 +446,7 @@ func decryptLiveTSKind(data []byte, cmg bool) ([]byte, bool) {
 		for j := range plans[i].nals {
 			n := &plans[i].nals[j]
 			if n.feed {
-				if !cmg && n.slice {
-					all = append(all, h5ePrepareSliceForModule(n.nal))
-				} else {
-					all = append(all, n.nal)
-				}
+				all = append(all, n.nal)
 			}
 		}
 	}

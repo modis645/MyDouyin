@@ -34,7 +34,7 @@ import (
 const (
 	h5eHostString         = "https://tv.cctv.com"
 	h5eWasmCacheDirName   = "cctv_h5e_wasm_cache"
-	h5eDiscoveryVersion   = 3
+	h5eDiscoveryVersion   = 4
 	h5eDiscoveryLimit     = 2 * time.Minute
 	h5ePageSize           = 65536
 	h5eDefaultIdleTimeout = 60 * time.Second
@@ -710,7 +710,7 @@ func (s *h5eDiscoverySandbox) classifyRuntimeImports(tmpPtr uint32) map[string]h
 			f64Cands = append(f64Cands, m)
 		} else if len(m.params) == 2 && m.params[0] == api.ValueTypeI32 && m.params[1] == api.ValueTypeI32 && len(m.results) == 1 && m.results[0] == api.ValueTypeI32 {
 			gtodCands = append(gtodCands, m)
-		} else if len(m.params) == 3 && m.params[0] == api.ValueTypeI32 && m.params[1] == api.ValueTypeI32 && m.params[2] == api.ValueTypeI32 && len(m.results) == 1 && m.results[0] == api.ValueTypeI32 {
+		} else if len(m.params) == 3 && m.params[0] == api.ValueTypeI32 && m.params[1] == api.ValueTypeI32 && m.params[2] == api.ValueTypeI32 && (len(m.results) == 0 || (len(m.results) == 1 && m.results[0] == api.ValueTypeI32)) {
 			memcpyCands = append(memcpyCands, m)
 		}
 	}
@@ -801,11 +801,11 @@ func (s *h5eDiscoverySandbox) classifyRuntimeImports(tmpPtr uint32) map[string]h
 			}
 		}
 
-		// 5. Identify memcpy(dst, src, n) -> dst.
+		// 5. Identify emscripten_memcpy_big(dst, src, n). It is only called for
+		// copies >= 8192 bytes (e.g. stripping an EPB byte early in a large video
+		// slice), so CNTV_InitPlayer never invokes it during discovery; probe all
+		// matching candidates regardless of mc.called.
 		for _, mc := range memcpyCands {
-			if mc.called == 0 {
-				continue
-			}
 			clear(s.activeMem.sm.buf[tmpPtr : tmpPtr+16])
 			copy(s.activeMem.sm.buf[tmpPtr+8:tmpPtr+12], []byte{0xDE, 0xAD, 0xBE, 0xEF})
 			r, err := s.realm.Call(mc.jsFn, moejs.Undefined(), []moejs.Value{
@@ -813,7 +813,13 @@ func (s *h5eDiscoverySandbox) classifyRuntimeImports(tmpPtr uint32) map[string]h
 				moejs.Int(int64(tmpPtr + 8)),
 				moejs.Int(4),
 			})
-			if err == nil && uint32(int32(jsNum(r))) == tmpPtr && bytes.Equal(s.activeMem.sm.buf[tmpPtr:tmpPtr+4], []byte{0xDE, 0xAD, 0xBE, 0xEF}) {
+			if err != nil || !bytes.Equal(s.activeMem.sm.buf[tmpPtr:tmpPtr+4], []byte{0xDE, 0xAD, 0xBE, 0xEF}) {
+				continue
+			}
+			// JS emscripten_memcpy_big often returns undefined (coerced to 0 by WASM)
+			// rather than dst; accept dst or 0 once the 4-byte copy is verified.
+			ret := uint32(int32(jsNum(r)))
+			if len(mc.results) == 0 || ret == tmpPtr || ret == 0 {
 				kinds[mc.name] = h5eImportMemcpy
 			}
 		}
@@ -1109,7 +1115,9 @@ func newWazeroH5EInstanceFromCache(art *h5eDiscoveryCache, compCache wazero.Comp
 				b, _ := h.mod.Memory().Read(src, sz)
 				cp := append([]byte(nil), b...)
 				h.mod.Memory().Write(d, cp)
-				stack[0] = uint64(d)
+				if len(resTypes) > 0 {
+					stack[0] = uint64(d)
+				}
 			default:
 				if len(resTypes) > 0 {
 					stack[0] = 0
