@@ -515,16 +515,11 @@ func (l *liveApp) focusedPlaySlot() int {
 }
 
 func (a *app) livePlaying() bool {
-	l := a.ml
-	if l == nil {
-		return false
-	}
-	for i := range l.cells {
-		if l.cells[i].hasRoom() {
-			return true
-		}
-	}
-	return false
+	return a.ml != nil && a.ml.anyRoom()
+}
+
+func (l *liveApp) anyRoom() bool {
+	return slices.ContainsFunc(l.cells[:], (*liveCell).hasRoom)
 }
 
 func (a *app) liveAnyCellPlaying() bool {
@@ -1036,6 +1031,9 @@ func (l *liveApp) revealSlot(slotIdx int) {
 		l.layout = liveLayoutFor(slotIdx + 1)
 	}
 	l.focusedSlot = slotIdx
+	if l.hall.open || !l.anyRoom() {
+		l.hall.back = l.hall.open
+	}
 	l.hall.open = false
 }
 
@@ -3379,6 +3377,9 @@ func (a *app) liveCloseCell(slotIdx int) {
 	}
 	l.cells[slotIdx].clearRoom()
 	a.liveSlotEmptied(slotIdx)
+	if l.hall.back && !l.anyRoom() {
+		l.hall.open, l.hall.back = true, false
+	}
 }
 
 func (a *app) liveSlotEmptied(slotIdx int) {

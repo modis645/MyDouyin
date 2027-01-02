@@ -106,6 +106,21 @@ func TestLiveHall(t *testing.T) {
 	if l.hall.open || env.a.liveCellIsOccluded(l, 0) {
 		t.Fatal("not back at the room")
 	}
+
+	// Closing the last room opened from the hall goes back to it, as it was
+	// left (#2108); one opened elsewhere leaves the pane empty.
+	click("关闭画面")
+	if !l.hall.open {
+		t.Fatal("closing the room did not go back to the hall")
+	}
+	shows("cf房间0")
+	click("关闭大厅")
+	env.a.liveOpenRoomInSlot(0, livepkg.PlatformHuya, "77", "标题", "主播", "", "")
+	env.settle()
+	click("关闭画面")
+	if l.hall.open {
+		t.Fatal("closing a room not opened from the hall opened it")
+	}
 }
 
 // The subscriptions are listed under their groups with how many are on air,

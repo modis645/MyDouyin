@@ -19,6 +19,7 @@ import (
 // play, by area or by a search (#1680).
 type liveHall struct {
 	open     bool
+	back     bool // closing the last room goes back to the hall, where the rooms on were picked from (#2108)
 	rooms    liveHot
 	areas    map[livepkg.Platform][]livepkg.Area // an entry without areas is being asked for, or has none
 	path     []livepkg.Area                      // the area listed, under those holding it; none is 推荐
