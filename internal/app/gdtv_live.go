@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"douyin/internal/cctvlive"
+
 	"github.com/egoist/mygo"
 )
 
@@ -30,88 +32,6 @@ var gdtvLivePageRules = sync.OnceValues(func() (*mygo.ContentRules, error) {
 		{"trigger":{"url-filter":"\\.ts[?#]"},"action":{"type":"block"}}
 	]`)
 })
-
-const gdtvLiveInstall = `(() => {
-  if (window.__gdtvLiveApi && typeof window.__gdtvLiveApi.list === 'function') return 'ok';
-  if (!window.__gdtvReq) {
-    if (!Array.isArray(window.webpackJsonp)) throw new Error('gdtv webpack not ready');
-    window.webpackJsonp.push([[2], { __mydouyinGdtvProbe: function (m, e, r) { window.__gdtvReq = r; } }, [['__mydouyinGdtvProbe', 2]]]);
-  }
-  const req = window.__gdtvReq;
-  if (!req || !req.m || !req.m[48]) throw new Error('gdtv module 48 missing');
-  const m48 = req(48);
-  if (!m48 || typeof m48.getTvChannelList !== 'function') throw new Error('gdtv api module missing');
-
-  const beijingHHMM = (ms) => {
-    const d = new Date(Number(ms) + 8 * 3600 * 1000);
-    return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
-  };
-
-  window.__gdtvLiveApi = {
-    list: async function (category) {
-      const r = await m48.getTvChannelList({ category: Number(category) });
-      return JSON.stringify(Array.isArray(r) ? r : []);
-    },
-    epgBatch: async function (pks, begin, end) {
-      const out = {};
-      const queue = (pks || []).slice();
-      async function worker() {
-        while (queue.length > 0) {
-          const pk = queue.shift();
-          try {
-            const r = await m48.getTvMenuList({ tvChannelPk: pk, beginAt: begin, endAt: end });
-            const list = [];
-            const days = (r && r.resultList) || [];
-            for (const d of days) {
-              const items = d.tvMenus || [];
-              for (const m of items) {
-                const st = Math.floor(Number(m.beginAt) / 1000);
-                const et = Math.floor(Number(m.endAt) / 1000);
-                if (!m.name || !(st > 0) || !(et > st)) continue;
-                list.push({ title: m.name, startTime: st, endTime: et, showTime: beijingHHMM(m.beginAt) });
-              }
-            }
-            list.sort((a, b) => a.startTime - b.startTime);
-            out[String(pk)] = list;
-          } catch (e) {
-            out[String(pk)] = [];
-          }
-        }
-      }
-      const workers = [];
-      for (let i = 0; i < 4; i++) workers.push(worker());
-      await Promise.all(workers);
-      return JSON.stringify(out);
-    },
-    radioUrl: async function (pk) {
-      let nodeB64 = '';
-      try {
-        const c = window.__gdtvNodeCache;
-        if (c && Date.now() - c.at < 180000) nodeB64 = c.val;
-        else {
-          const n = await m48.getTcdnNode({});
-          if (n && n.node) {
-            nodeB64 = btoa(n.node);
-            window.__gdtvNodeCache = { val: nodeB64, at: Date.now() };
-          }
-        }
-      } catch (e) {}
-      const d = await m48.getTvChannelDetail({ tvChannelPk: Number(pk), node: nodeB64 });
-      let url = '';
-      try {
-        const p = JSON.parse(d.playUrl);
-        if (p && typeof p.hd === 'string') url = p.hd;
-        else if (p) {
-          for (const k of Object.keys(p)) {
-            if (typeof p[k] === 'string' && p[k].indexOf('http') === 0) { url = p[k]; break; }
-          }
-        }
-      } catch (e) {}
-      return JSON.stringify({ url, name: (d && d.name) || '' });
-    }
-  };
-  return 'ok';
-})()`
 
 // Self-contained probe that survives page navigations: returns the latest live
 // m3u8 resource URL only after the new document for pk has replaced the
@@ -327,7 +247,7 @@ func (s *gdtvLiveState) ensurePage(ctx context.Context) (cctvH5EView, error) {
 	p := v.Page()
 	deadline := time.Now().Add(25 * time.Second)
 	for {
-		_, err := p.EvalContext(ctx, gdtvLiveInstall)
+		_, err := p.EvalContext(ctx, cctvlive.GDTVInstall)
 		if err == nil {
 			s.mu.Lock()
 			if s.v == v {

@@ -11,10 +11,10 @@ import (
 )
 
 // CCTVLiveBridgeHost is the reserved HTTPS host the built-in MyCCTV plugin uses
-// to reach desktop live helpers that need the official site scripts (央视频
-// stream auth / CMG WASM module, 荔枝网 TCDN-token pages). Requests to this host
-// never touch DNS, a proxy, or the network; they are dispatched in-process to
-// the handler the desktop app registers. Reserved ".invalid" guarantees the
+// to reach live helpers that need the official site scripts (央视频 stream auth,
+// 荔枝网 signed API). Requests to this host never touch DNS, a proxy, or the
+// network; they are dispatched in-process to the handler the desktop app or the
+// mobile core registers (internal/cctvlive). Reserved ".invalid" guarantees the
 // name can never collide with a real site.
 const (
 	CCTVLiveBridgeHost    = "cctv-live-bridge.invalid"
@@ -32,19 +32,15 @@ type cctvLiveBridgeHolder struct {
 var cctvLiveBridge atomic.Pointer[cctvLiveBridgeHolder]
 
 // SetCCTVLiveBridgeHandler installs (or clears, with nil) the process bridge
-// handler. Only the built-in cctv plugin can address the bridge host.
-func SetCCTVLiveBridgeHandler(fn CCTVLiveBridgeHandler) {
-	if fn == nil {
-		cctvLiveBridge.Store(nil)
-		return
+// handler. Only the built-in cctv plugin can address the bridge host. The
+// returned function clears it unless another has been installed since.
+func SetCCTVLiveBridgeHandler(fn CCTVLiveBridgeHandler) (remove func()) {
+	var holder *cctvLiveBridgeHolder
+	if fn != nil {
+		holder = &cctvLiveBridgeHolder{fn: fn}
 	}
-	cctvLiveBridge.Store(&cctvLiveBridgeHolder{fn: fn})
-}
-
-// CCTVLiveBridgeAvailable reports whether a desktop bridge handler is installed.
-func CCTVLiveBridgeAvailable() bool {
-	p := cctvLiveBridge.Load()
-	return p != nil && p.fn != nil
+	cctvLiveBridge.Store(holder)
+	return func() { cctvLiveBridge.CompareAndSwap(holder, nil) }
 }
 
 func isCCTVLiveBridgeRequest(m Manifest, req *http.Request) bool {

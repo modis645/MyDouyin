@@ -80,6 +80,8 @@ data class WebEvalParams(
     val blank: Boolean = false,
     /** Local loopback HTTP proxy (`http://127.0.0.1:<port>`) forwarding overseas domains through the configured proxy (#1250). */
     val proxyUrl: String = "",
+    /** Load the page with a desktop browser's user agent, for a site that sends a phone elsewhere. */
+    val desktop: Boolean = false,
 )
 
 @Serializable

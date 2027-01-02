@@ -426,7 +426,7 @@ class NativeReverseBridge internal constructor(
         val localLogin = seeds.any { it.name == "sessionid" && it.localWeb }
         var value: String? = null
         for (attempt in 0..1) {
-            val view = page(params.url, params.blank, localLogin)
+            val view = page(params.url, params.blank, localLogin, params.desktop)
             try {
                 value = suspendCancellableCoroutine { cont ->
                     val id = "e${++seq}"
@@ -446,7 +446,7 @@ class NativeReverseBridge internal constructor(
 
     /** The WebView with [url] loaded, or a blank page at its origin, loading it only when it is not the page already open. */
     @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
-    internal suspend fun page(url: String, blank: Boolean, localLogin: Boolean): WebView {
+    internal suspend fun page(url: String, blank: Boolean, localLogin: Boolean, desktop: Boolean = false): WebView {
         // CookieManager is shared, so a successful login can leave an already
         // loaded guest page looking current. Swap views only under evalLock.
         val login = !blank && url == WebLoginSite.DOUYIN.loginUrl && localLogin
@@ -537,7 +537,8 @@ class NativeReverseBridge internal constructor(
         }
         if (pageUrl != key) {
             val site = WebLoginSite.entries.firstOrNull { it.ownsUrl(url) }
-            val userAgent = site?.desktopUserAgent(systemUserAgent, blank) ?: systemUserAgent
+            val userAgent = site?.desktopUserAgent(systemUserAgent, blank)
+                ?: if (desktop) WebLoginSite.desktopUserAgent() else systemUserAgent
             if (view.settings.userAgentString != userAgent) view.settings.userAgentString = userAgent
             if (!blank && site == WebLoginSite.DOUYIN) {
                 // A detached WebView otherwise has a 0px viewport, hiding the centered login prompt.

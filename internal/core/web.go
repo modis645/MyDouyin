@@ -164,15 +164,31 @@ func (e *env) seedCookies(platform, page string) []dy.Cookie {
 // page is an empty document at pageURL's origin, fetched from nowhere: the
 // WebView reaches the network without the proxy the core uses (#142).
 func bridgeEval(ctx context.Context, b *bridge, pageURL, js string, blank bool, seedCookies ...dy.Cookie) (WebResult, error) {
+	return b.evalPage(ctx, webPage{URL: pageURL, Blank: blank}, js, seedCookies...)
+}
+
+// webPage is a page of the app's WebView.
+type webPage struct {
+	URL   string
+	Blank bool // see bridgeEval
+	// Desktop asks for a desktop browser's user agent, for a site that sends a
+	// phone elsewhere. The sites with a login always get one.
+	Desktop bool
+}
+
+func (b *bridge) evalPage(ctx context.Context, page webPage, js string, seedCookies ...dy.Cookie) (WebResult, error) {
 	wrapped := "(async () => { " + js + "\n})().then(v => JSON.stringify(v === undefined ? null : v))"
 	timeout := webEvalTimeout
 	if dl, ok := ctx.Deadline(); ok {
 		timeout = time.Until(dl)
 	}
 	params := map[string]any{
-		"url": pageURL, "js": wrapped, "timeoutMs": timeout.Milliseconds(), "blank": blank,
+		"url": page.URL, "js": wrapped, "timeoutMs": timeout.Milliseconds(), "blank": page.Blank,
 	}
-	if !blank && b.webProxyURL != nil {
+	if page.Desktop {
+		params["desktop"] = true
+	}
+	if !page.Blank && b.webProxyURL != nil {
 		if ep := b.webProxyURL(); ep != "" {
 			params["proxyUrl"] = ep
 		}
@@ -191,7 +207,7 @@ func bridgeEval(ctx context.Context, b *bridge, pageURL, js string, blank bool, 
 	if err := json.Unmarshal(raw, &res); err != nil {
 		return WebResult{}, err
 	}
-	out := WebResult{Value: unquoteJSON(res.Value), Cookies: parseBridgeCookies(res.Cookies, pageURL)}
+	out := WebResult{Value: unquoteJSON(res.Value), Cookies: parseBridgeCookies(res.Cookies, page.URL)}
 	return out, nil
 }
 

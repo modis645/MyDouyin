@@ -107,6 +107,8 @@ type Core struct {
 	update    tvUpdater
 	downloads *downloads
 	cast      caster
+	// removeCCTVLive takes back what installCCTVLive installed.
+	removeCCTVLive func()
 
 	resumeMu sync.Mutex
 	mu       sync.Mutex
@@ -236,6 +238,7 @@ func Start(dataDir, cacheDir string, cfg Config) (*Core, error) {
 	if c.env.h5e != nil {
 		media.SetH5EDecryptNals(c.decryptH5E)
 	}
+	c.removeCCTVLive = c.installCCTVLive()
 	c.env.bridge.onConnect = c.onBridgeConnect
 	c.env.bridge.webProxyURL = c.env.activeWebProxyEndpoint
 	if p := strings.TrimSpace(settings.Get().ProxyURL); p != "" {
@@ -575,6 +578,7 @@ func (c *Core) Stop() {
 		_ = c.plugins.Close()
 	}
 	c.profileMu.Unlock()
+	c.removeCCTVLive()
 	if c.env.h5e != nil {
 		_ = c.env.h5e.Close()
 	}

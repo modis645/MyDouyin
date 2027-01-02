@@ -1768,6 +1768,8 @@ struct CoreWebEvalParams: Codable, Sendable, Hashable {
     var js: String
     @Lenient var timeoutMs: Int = 15_000
     @Lenient var blank: Bool = false
+    /// Load the page with a desktop browser's user agent, for a site that sends a phone elsewhere.
+    @Lenient var desktop: Bool = false
     @Lenient var seedCookies: [CoreCookie] = []
 }
 

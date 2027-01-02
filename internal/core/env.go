@@ -41,6 +41,9 @@ type env struct {
 	h5e              *media.WazeroH5E
 	webviewH5EMisses atomic.Int32
 	webviewH5EFailed atomic.Bool
+	// webviewRunsWasm tells that the app's WebView has run a script of ours and
+	// has WebAssembly, which the sites of MyCCTV's live channels need.
+	webviewRunsWasm atomic.Bool
 	// offload is the paired desktop companion; nil until paired.
 	offload offloader
 	// built is told of each adapter as it is built.

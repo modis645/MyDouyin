@@ -333,8 +333,8 @@ class NativeReverseBridgeTest {
             val system = "Mozilla/5.0 (Linux; Android 6.0.1; MiTV4-ANSM0; wv) Version/4.0 Chrome/$version Mobile Safari/537.36"
             ShadowWebSettings.setDefaultUserAgent(system)
             val bridge = NativeReverseBridge(context, CoreClient(CoreEndpoint("http://localhost/", "")), this)
-            suspend fun navigate(url: String, blank: Boolean = false): String {
-                val page = async(start = CoroutineStart.UNDISPATCHED) { bridge.page(url, blank, localLogin = true) }
+            suspend fun navigate(url: String, blank: Boolean = false, desktop: Boolean = false): String {
+                val page = async(start = CoroutineStart.UNDISPATCHED) { bridge.page(url, blank, localLogin = true, desktop = desktop) }
                 shadowOf(Looper.getMainLooper()).idle()
                 return withTimeout(2000) { page.await() }.settings.userAgentString
             }
@@ -344,6 +344,7 @@ class NativeReverseBridgeTest {
             assertEquals(usual, navigate(WebLoginSite.TIKTOK.loginUrl))
             assertEquals(douyin, navigate(WebLoginSite.DOUYIN.loginUrl))
             assertEquals(system, navigate("https://www.youtube.com/robots.txt", blank = true))
+            assertEquals(usual, navigate("https://www.yangshipin.cn/tv/home", desktop = true))
             bridge.stop()
             shadowOf(Looper.getMainLooper()).idle()
         }

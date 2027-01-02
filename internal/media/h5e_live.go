@@ -27,7 +27,7 @@ var (
 	// TS segments use the CMG player module rather than CNTVModule. The slice
 	// output only needs Annex-B start-code escaping (no CNTV XOR unmask).
 	cmgHookMu sync.RWMutex
-	cmgHook   func([][]byte) ([][]byte, error)
+	cmgHook   *func([][]byte) ([][]byte, error)
 )
 
 // SetH5EDecryptNals installs the H5E slice-NAL decryptor. Each NAL is a raw
@@ -66,11 +66,23 @@ func H5EAvailable() bool {
 }
 
 // SetCMGDecryptNals installs the CMG slice-NAL decryptor for 央视频 live
-// segments. Passing nil clears the hook.
-func SetCMGDecryptNals(fn func([][]byte) ([][]byte, error)) {
+// segments. Passing nil clears the hook. The returned function clears it unless
+// another has been installed since.
+func SetCMGDecryptNals(fn func([][]byte) ([][]byte, error)) (remove func()) {
+	hook := &fn
+	if fn == nil {
+		hook = nil
+	}
 	cmgHookMu.Lock()
-	cmgHook = fn
+	cmgHook = hook
 	cmgHookMu.Unlock()
+	return func() {
+		cmgHookMu.Lock()
+		if cmgHook == hook {
+			cmgHook = nil
+		}
+		cmgHookMu.Unlock()
+	}
 }
 
 // CMGAvailable reports whether this app can decrypt 央视频 live video.
@@ -82,12 +94,12 @@ func CMGAvailable() bool {
 
 func cmgDecryptNALs(nals [][]byte) ([][]byte, error) {
 	cmgHookMu.RLock()
-	fn := cmgHook
+	hook := cmgHook
 	cmgHookMu.RUnlock()
-	if fn == nil {
+	if hook == nil {
 		return nil, errors.New("media: CMG decryptor unavailable")
 	}
-	out, err := fn(nals)
+	out, err := (*hook)(nals)
 	if err != nil {
 		return nil, err
 	}

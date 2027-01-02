@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"douyin/internal/cctvlive"
 	"douyin/internal/plugin"
 )
 
@@ -124,7 +125,7 @@ func TestGDTvLiveStateMethods(t *testing.T) {
 			return &fakeCCTVH5EView{page: &fakeCCTVH5EPage{
 				evalFn: func(_ context.Context, script string) (any, error) {
 					switch {
-					case script == gdtvLiveInstall:
+					case script == cctvlive.GDTVInstall:
 						return "ok", nil
 					case strings.Contains(script, "location.href = "):
 						navigated.Store(true)

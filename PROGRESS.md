@@ -1,5 +1,17 @@
 # PROGRESS
 
+## 手机和电视看广东台、广东广播、全国卫视（2027-01-02，iOS + 安卓 + 内核）
+
+- **原因**：这三类频道要靠官网脚本取流，只有桌面端注册了桥接；内核没有注册，插件判断不可用后返回空列表。
+- **现在**：内核用应用自己的隐藏 WebView 跑官网脚本（`internal/core/cctv_live.go`）。请求分发和页面脚本抽到 `internal/cctvlive`，桌面端与内核共用，桌面端的取流方式没有改。CCTV-4K 也因此能在手机上播。
+- **WebView 只有一个，页面会互相替换**：荔枝网和 CMG 解密都用空白页，只加载官网的几个脚本，换回来不到一秒；只有央视频取流要开整页。取流后立刻换成解密页，官网自己的播放器不会在后台继续拉流。
+- 央视频整页必须用桌面 UA，手机 UA 会被转到 m.yangshipin.cn，那里没有播放组件。`webview.eval` 为此新增 `desktop` 参数。
+- 荔枝网电视频道的地址要先经官网的 WebSocket 协商节点，直接用接口给的节点会 403；协商完就断开，地址仍可继续播放。
+- 没有 WebView、或 WebView 低于 Chrome 66 的设备，卫视仍用 MyTV 片源里的频道；WebView 能用时不会走到这条兜底。
+- **已知局限**：
+  - CMG 解密只能在 WebView 里跑，没有央视 H5E 那样的 Go 备用实现；应用退到后台、系统暂停 WebView 时，央视频的卫视会断流。未在真机上测后台播放。
+  - 官网改版（脚本名、webpack 模块号 48、播放组件方法名）会让取流失效，桌面端同样如此。
+
 ## 桌面端 Wave 1：TikTok 打不开、YouTube 字幕、B 站合集弹窗、红果红点（2027-01-02）
 
 - **TikTok / YouTube 打不开（#2114，Windows + 代理）**：YouTube 网页会种分区 cookie（CHIPS），WebView2 的 cookie 接口能列出却删不掉，mygo 每个等 2 秒后报 `the cookie is still there`。应用每次启动把登录同步进代理会话前要先清旧 cookie，一个删不掉就整体失败，TikTok 也跟着打不开。现在跳过 YouTube 的访客 cookie，其余删不掉的记日志后继续。

@@ -343,7 +343,7 @@ final class NativeReverseBridge: NSObject {
             }
             var value = ""
             for attempt in 0...1 {
-                let view = try await self.page(url: params.url, blank: params.blank)
+                let view = try await self.page(url: params.url, blank: params.blank, desktop: params.desktop)
                 let generation = self.navigationGeneration
                 do {
                     value = try await Self.evaluate(params.js, in: view)
@@ -391,7 +391,7 @@ final class NativeReverseBridge: NSObject {
 
     /// The web view with `url` loaded (or a blank page at its origin), loading it only
     /// when it is not the page already open: YouTube's BotGuard keeps state in the page.
-    private func page(url: String, blank: Bool) async throws -> WKWebView {
+    private func page(url: String, blank: Bool, desktop: Bool) async throws -> WKWebView {
         guard let target = URL(string: url) else { throw NativeBridgeError.pageFailed(url) }
         try Task.checkCancellation() // timed out already: the page is the next call's
         let view = webView ?? makeWebView()
@@ -399,7 +399,7 @@ final class NativeReverseBridge: NSObject {
         let key = blank ? "blank:" + url : url
         if pageKey != key {
             let site = WebLoginSite.matching(url)
-            view.customUserAgent = site == nil ? nil : Self.desktopUserAgent
+            view.customUserAgent = site == nil && !desktop ? nil : Self.desktopUserAgent
             // A login page laid out at 1x1 hides its centered prompt.
             let size = !blank && site == .douyin ? CGSize(width: 1280, height: 800) : CGSize(width: 1, height: 1)
             view.frame = CGRect(origin: .zero, size: size)
