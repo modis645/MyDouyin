@@ -125,6 +125,39 @@ internal fun shortCellMode(session: PlaySession?, card: MediaCard?, embedded: Bo
     }
 }
 
+/** A note's author over its text, as 小红书 has them: picture, name and 关注. */
+@Composable
+internal fun NoteAuthorRow(name: String, avatarUrl: String, actions: PlayActions, swipes: Modifier, onOpen: (() -> Unit)?, onFollow: () -> Unit) {
+    Row(swipes, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier.weight(1f, fill = false).semantics { contentDescription = "作者主页" }
+                .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AvatarBadgeView(name, url = avatarUrl, size = 34.dp)
+            PhoneText(name, Modifier.weight(1f, fill = false), style = onVideo(PhoneTypography.label.copy(fontSize = 15.5.sp)), maxLines = 1)
+        }
+        if (actions.canFollow) PhoneText(
+            if (actions.followed) "已关注" else "关注",
+            Modifier.clip(CircleShape).background(if (actions.followed) Color(0x33FFFFFF) else Color(0xFFFF2442))
+                .semantics { selected = actions.followed }
+                .clickable(role = Role.Button, onClick = onFollow).padding(horizontal = 14.dp, vertical = 5.dp),
+            style = PhoneTypography.meta.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold),
+            color = Color.White,
+            maxLines = 1,
+        )
+    }
+}
+
+private val NoteTopicMarkup = Regex("""#([^#\[\]\n]+?)\[话题]#""")
+
+/** A note's title and text as one caption, its `#旅行[话题]#` read as #旅行; a title that only repeats the text's start is left out. */
+internal fun noteCaption(title: String, description: String): String {
+    val body = description.replace(NoteTopicMarkup) { "#${it.groupValues[1].trim()} " }.trim()
+    return if (body.startsWith(title.trim())) body else listOf(title.trim(), body).filter { it.isNotEmpty() }.joinToString("\n")
+}
+
 /** When and where a short video was posted, "昨天 22:15 · 广东", after the author (#1966); what is unknown is left out. */
 internal fun shortPostedText(session: PlaySession, res: Resources, nowMs: Long = System.currentTimeMillis()): String =
     listOf(if (session.publishedAt > 0) postedAgo(session.publishedAt * 1000, res, nowMs) else session.pubTime, session.ipLabel)
@@ -238,12 +271,14 @@ internal fun PhoneShortRail(
     /** 评论, 弹幕 where the site has no comments but this has danmaku to list, null for neither. */
     commentLabel: String? = "评论",
     compact: Boolean = false,
+    /** False for a note, whose author is over its text ([NoteAuthorRow]). */
+    avatarShown: Boolean = true,
 ) {
     val a: PlayActions = session.actions
     val m = shortRailMetrics(LocalConfiguration.current.screenHeightDp)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(m.spacing)) {
         val drama = mode == ShortCellMode.DRAMA_BINGE || mode == ShortCellMode.DRAMA_RECOMMEND
-        if (!drama || onAvatar != null) {
+        if (avatarShown && (!drama || onAvatar != null)) {
             Box(Modifier.padding(bottom = 6.dp), contentAlignment = Alignment.BottomCenter) {
                 AvatarBadgeView(
                     authorName,

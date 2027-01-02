@@ -120,7 +120,9 @@ final class AppRouter: AppRouting {
         store.recordHistory(card)
         switch card.player {
         case .shortFeed:
-            let items = playlist.contains(card) ? playlist : [card]
+            // 图文 notes and people among the cards have nothing to swipe to.
+            let swiped = playlist.filter { $0.destination == .player(.shortFeed) }
+            let items = swiped.contains(card) ? swiped : [card]
             openShortFeed(items: items, startIndex: items.firstIndex(of: card) ?? 0, from: presenter)
         case .dramaBinge:
             let loaded = detail.flatMap { $0.routes.first?.episodes.isEmpty == false ? $0 : nil }
@@ -150,7 +152,7 @@ final class AppRouter: AppRouting {
     /// A timeline post opens the X-style tweet thread page, a feed article opens the Zhihu-style
     /// article page, a photo note its own note page, and everything else the media detail page.
     func openDetail(for card: MediaCard, from presenter: UIViewController) {
-        if card.isFolder { return openCard(card, from: presenter) }
+        if card.isFolder || card.isVideoNote { return openCard(card, from: presenter) }
         let vc: UIViewController
         if card.source.isTimelineLayout {
             vc = TweetDetailViewController(card: card, store: store, router: self)

@@ -1017,7 +1017,7 @@ final class CoreMediaRepository: AsyncMediaRepository {
             commentCountText: MediaFormat.compactCount(Int(clamping: wire.actions.commentCount)), publishedText: wire.pubTime,
             artworkMood: Self.mood(seed: source + "/" + wire.id), artworkMonogram: Self.monogram(wire.title),
             coverURL: client.imageURL(for: wire.cover, source: source),
-            extra: ["ipLabel": wire.ipLabel, "aiNotice": wire.aiNotice].filter { !$0.value.isEmpty }.mapValues { .string($0) }
+            extra: ["ipLabel": wire.ipLabel, "aiNotice": wire.aiNotice, "authorToken": wire.authorToken].filter { !$0.value.isEmpty }.mapValues { .string($0) }
                 .merging(wire.publishedAt > 0 ? ["publishedAt": .int(wire.publishedAt)] : [:]) { $1 },
             authorAvatarURL: client.imageURL(for: wire.authorAvatar, source: source)
         )
@@ -1072,6 +1072,7 @@ final class CoreMediaRepository: AsyncMediaRepository {
                 commentCount: Int(clamping: wire.actions.commentCount)
             ),
             nextCard: wire.nextCard.map(card),
+            description: wire.description,
             photoURLs: wire.photos.compactMap { client.tokenizedURL($0.url) },
             skipSegments: wire.skipSegments,
             webURL: wire.webUrl, authorURL: wire.authorUrl, streamHost: wire.streamHost, streamProtocol: wire.streamProtocol,

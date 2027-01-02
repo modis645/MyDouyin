@@ -28,6 +28,14 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.ui.platform.testTag
+import dev.margbug.mydouyin.tv.ui.LocalCoverUrl
+import dev.margbug.mydouyin.tv.ui.FeedState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -111,6 +119,7 @@ import dev.margbug.mydouyin.tv.ui.designsystem.PhoneSectionGroup
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneSegmentedControl
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneText
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneTypography
+import dev.margbug.mydouyin.tv.ui.designsystem.onNotePage
 import dev.margbug.mydouyin.tv.ui.designsystem.rememberPhoneHaptics
 import dev.margbug.mydouyin.tv.ui.failedFilters
 import dev.margbug.mydouyin.tv.ui.gridEmptyState
@@ -428,6 +437,14 @@ private fun EditorialFeed(vm: AppViewModel, tab: ChannelTab) {
     val page = load.value.let { it.copy(items = vm.shownCards(key, it.items)) }
     if (firstPageCount == 0) firstPageCount = page.items.size
     val mode = vm.mode
+    // A list of people is no waterfall.
+    if (vm.modeInfo().isWaterfallLayout && page.items.any { !it.isUserCard }) {
+        NoteWaterfall(vm, tab, key, page, state, filtersExpanded, { filtersExpanded = !filtersExpanded }) { card, list, feedKey ->
+            menu = CardMenuTarget(card, list, feedKey)
+        }
+        menu?.let { PhoneCardActionSheet(vm, it) { menu = null } }
+        return
+    }
     val channels = vm.channelsInCoreOrder
     val sections = remember(page, firstPageCount, vm.hongguoList, mode, tab, channels, vm.biliHidesBanner, vm.biliHidesResume) {
         phoneBrowseSections(mode, tab, channels, page, firstPageCount, vm.hongguoList, vm.biliHidesBanner, vm.biliHidesResume)
@@ -526,6 +543,76 @@ private fun EditorialFeed(vm: AppViewModel, tab: ChannelTab) {
         }
     }
     menu?.let { PhoneCardActionSheet(vm, it) { menu = null } }
+}
+
+internal const val NOTE_WATERFALL_TAG = "note_waterfall"
+
+/** A note community's page (小红书, Instagram): white cards in columns, each under the shortest, as its own app has them. */
+@Composable
+private fun NoteWaterfall(
+    vm: AppViewModel,
+    tab: ChannelTab,
+    key: String,
+    page: FeedPage,
+    state: FeedState,
+    filtersExpanded: Boolean,
+    toggleFilters: () -> Unit,
+    onMenu: (MediaCard, List<MediaCard>, String?) -> Unit,
+) {
+    val grid = rememberLazyStaggeredGridState()
+    var handledRefresh by remember(key) { mutableIntStateOf(vm.browseRefreshGeneration) }
+    LaunchedEffect(vm.browseRefreshGeneration, key) {
+        if (vm.browseRefreshGeneration > handledRefresh) {
+            handledRefresh = vm.browseRefreshGeneration
+            grid.scrollToItem(0)
+        }
+    }
+    if (page.hasMore) LaunchedEffect(grid, key, page.nextCursor) {
+        snapshotFlow {
+            val layout = grid.layoutInfo
+            layout.totalItemsCount > 0 && (layout.visibleItemsInfo.maxOfOrNull { it.index } ?: -1) >= layout.totalItemsCount - 6
+        }.collect { if (it) vm.loadMore(vm.mode, tab.id) }
+    }
+    val notes = page.items.filterNot { it.isUserCard }
+    val shelves = page.shelves.filter { shelf -> shelf.items.isNotEmpty() && shelf.items.map { it.id } != page.items.map { it.id } }
+    val haptics = rememberPhoneHaptics()
+    val coverOf = LocalCoverUrl.current
+    BoxWithConstraints(Modifier.fillMaxSize().background(MyDouyinColors.current.onNotePage().canvas)) {
+        LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Fixed(noteColumns(maxWidth)),
+            state = grid,
+            modifier = Modifier.fillMaxSize().testTag(NOTE_WATERFALL_TAG),
+            contentPadding = PaddingValues(start = 5.dp, end = 5.dp, top = 5.dp, bottom = phoneListBottomPadding()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalItemSpacing = 5.dp,
+        ) {
+            if (page.filters.isNotEmpty()) item(key = "filters", span = StaggeredGridItemSpan.FullLine) {
+                FilterChipBar(page.filters, state.filter, filtersExpanded, toggleFilters, collapsible = true, onSelect = vm::setFilter)
+            }
+            shelves.forEach { shelf ->
+                item(key = "rail:${shelf.id}", span = StaggeredGridItemSpan.FullLine) {
+                    ShelfRail(vm, shelf, { vm.openCard(it, page.items, key) }, { onMenu(it, shelf.items, null) }) { vm.loadMoreShelf(vm.mode, tab.id, shelf.id) }
+                }
+            }
+            itemsIndexed(notes, key = { i, card -> "$i:${card.id}" }) { _, card ->
+                NoteCard(
+                    card, coverOf(card),
+                    avatar = card.authorAvatarUrl.takeIf { it.isNotBlank() }?.let { vm.imageUrl(it, card.source) }.orEmpty(),
+                    video = vm.opensAsVideoNote(card),
+                    modifier = Modifier.cardClicks({ vm.openCard(card, page.items, key) }, { onMenu(card, page.items, key) }, haptics::longPress),
+                )
+            }
+            if (page.hasMore || state.loadingMore) item(key = "more", span = StaggeredGridItemSpan.FullLine) {
+                val failed = state.loadMoreError != null
+                PhoneText(
+                    if (failed) "加载失败，点这里重试" else "正在加载更多…",
+                    Modifier.fillMaxWidth().clickable(enabled = failed) { vm.loadMore(vm.mode, tab.id) }.padding(8.dp),
+                    style = PhoneTypography.meta,
+                    color = MyDouyinColors.current.textTertiary,
+                )
+            }
+        }
+    }
 }
 
 @Composable

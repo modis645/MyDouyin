@@ -11,6 +11,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -31,6 +32,8 @@ import dev.margbug.mydouyin.tv.remote.openActionFor
 import dev.margbug.mydouyin.tv.ui.phone.PhoneCardAction
 import dev.margbug.mydouyin.tv.ui.phone.phoneCardActionsFor
 import java.util.concurrent.CopyOnWriteArrayList
+import dev.margbug.mydouyin.tv.ui.phone.NOTE_PLAY_KEY_TAG
+import dev.margbug.mydouyin.tv.ui.phone.SHORT_CARD_COVER_TAG
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.serialization.json.buildJsonObject
@@ -98,7 +101,21 @@ class XhsPhotoNoteTest {
                              "blocks":[{"kind":"image","imageIndex":0,"ratio":0.75},{"kind":"image","imageIndex":1},
                                        {"kind":"paragraph","runs":[{"text":"第一行正文 #春日"}]}]}}""",
                     )
-                    "/api/v1/modes/xhs/feed" -> {
+                    "/api/v1/modes/xhs/channels" -> MockResponse().addHeader("Connection", "close").setBody(
+                        """{"channels":[{"id":"explore","title":"发现","kind":"grid"},{"id":"follow","title":"关注","kind":"grid"},{"id":"video","title":"视频","kind":"short_feed"}]}""",
+                    )
+                    "/api/v1/modes/xhs/feed" -> if (url.queryParameter("channel") == "explore") {
+                        fun note(id: String, title: String, ratio: Double, likes: Int, kind: String) =
+                            """{"source":"xhs","id":"$id","title":"$title","author":"作者$id","authorId":"u1","aspect":"3:4","badge":"${if (kind == "gallery") "图文" else "视频"}",
+                               "extra":{"contentKind":"$kind","posterAspect":$ratio,"likeCount":$likes}}"""
+                        MockResponse().addHeader("Connection", "close").setBody(
+                            "{\"items\":[" + listOf(
+                                note("v1", "终于看到健康家庭教养出来的男孩子了", 0.56, 55000, ""), note("g1", "抬头见君佩貔貅say", 0.75, 1, "gallery"),
+                                note("g2", "广州大学城｜寻找一位一起从0到1的伙伴", 1.33, 18, "gallery"), note("v2", "佛山汉堡节吃到极品", 1.0, 120, ""),
+                                note("g3", "医药代表转海外岗，英语这关躲不过", 0.9, 391, "gallery"), note("g4", "雪地代写不是AI", 0.75, 17000, "gallery"),
+                            ).joinToString(",") + "]}",
+                        )
+                    } else {
                         authorChannels += url.queryParameter("channel").orEmpty()
                         MockResponse().addHeader("Connection", "close").setBody(
                             """{"hero":{"source":"xhs","id":"author:u1","title":"小红","authorId":"u1"},
@@ -106,7 +123,7 @@ class XhsPhotoNoteTest {
                         )
                     }
                     "/api/v1/play" -> MockResponse().addHeader("Connection", "close").setBody(
-                        """{"sessionId":"s1","source":"xhs","id":"v1","title":"春日穿搭","author":"小红","authorId":"u1","authorToken":"tk=","actions":{"canLike":true,"likeCount":10,"commentCount":7},"description":"视频的正文 #跳舞","streamUrl":"http://127.0.0.1/v.mp4"}""",
+                        """{"sessionId":"s1","source":"xhs","id":"v1","title":"春日穿搭","author":"小红","authorId":"u1","authorToken":"tk=","actions":{"canLike":true,"canCollect":true,"favoriteCount":3,"canFollow":true,"likeCount":10,"commentCount":7},"description":"视频的正文 #跳舞[话题]#","streamUrl":"http://127.0.0.1/v.mp4"}""",
                     )
                     "/api/v1/play/interact" -> MockResponse().addHeader("Connection", "close").setBody(
                         """{"canLike":true,"liked":true,"likeCount":11,"canCollect":true,"favoriteCount":3,"canFollow":true,"commentCount":7}""",
@@ -234,12 +251,36 @@ class XhsPhotoNoteTest {
         assertEquals("上下滑只在视频笔记之间切换", listOf("v1", "v2"), vm.playbackQueue?.cards?.map { it.id })
         for (film in listOf("开始观看", "主演")) composeRule.onNodeWithText(film, substring = true).assertDoesNotExist()
         composeRule.onNodeWithContentDescription("点赞").assertIsDisplayed()
+        composeRule.onNodeWithText("视频的正文 #跳舞", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("关注").performClick()
+        waitFor { "/api/v1/play/interact" in paths }
 
         composeRule.onNodeWithContentDescription("评论").performClick()
         waitFor { composeRule.onAllNodesWithText("好看").fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithText("评论 7").assertExists()
         composeRule.onNodeWithContentDescription("评论输入框").assertExists()
         composeRule.saveUiCapture("xhs-video-note-comments")
+        composeRule.runMain { vm.playback.close() }
+    }
+
+    /** 发现 is white cards at their covers' own shapes, with a play key on the videos alone; a video swipes on to the next one. */
+    @Test
+    fun theDiscoverPageIsAWaterfallOfNoteCards() {
+        val vm = showXhs()
+        composeRule.runMain { vm.selectMode(xhs) }
+        waitFor { composeRule.onAllNodesWithText("抬头见君佩貔貅say").fetchSemanticsNodes().isNotEmpty() }
+        pumpFrames()
+        composeRule.saveUiCapture("xhs-waterfall")
+        for (badge in listOf("图文")) composeRule.onNodeWithText(badge).assertDoesNotExist()
+        assertEquals(2, composeRule.onAllNodesWithTag(NOTE_PLAY_KEY_TAG, useUnmergedTree = true).fetchSemanticsNodes().size)
+        val covers = composeRule.onAllNodesWithTag(SHORT_CARD_COVER_TAG, useUnmergedTree = true).fetchSemanticsNodes().map { it.size }
+        assertEquals("two columns", 1, covers.map { it.width }.distinct().size)
+        assertTrue("covers keep their shapes: $covers", covers.map { it.height }.distinct().size >= 3)
+
+        composeRule.onNodeWithText("终于看到健康家庭教养出来的男孩子了").performClick()
+        waitFor { vm.playback.session?.id == "v1" }
+        assertTrue(vm.remote is RemoteState.ShortFeed)
+        assertEquals(listOf("v1", "v2"), vm.playbackQueue?.cards?.map { it.id })
         composeRule.runMain { vm.playback.close() }
     }
 

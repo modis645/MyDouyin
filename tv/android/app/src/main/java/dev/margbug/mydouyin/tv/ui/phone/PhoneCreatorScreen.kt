@@ -1216,9 +1216,9 @@ private fun VideoWaterfallProfile(vm: AppViewModel, p: CreatorPage, actions: Cre
     }
 }
 
-/** The cover's own width over height, kept from being a sliver either way; 16:9 where the plugin gave none. */
-internal fun coverRatioOf(card: MediaCard): Float =
-    ((card.extra["posterAspect"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it > 0 } ?: (16.0 / 9.0)).coerceIn(0.56, 1.91).toFloat()
+/** The cover's own width over height, kept from being a sliver either way; [unknown] where the plugin gave none. */
+internal fun coverRatioOf(card: MediaCard, unknown: Double = 16.0 / 9.0): Float =
+    ((card.extra["posterAspect"] as? JsonPrimitive)?.doubleOrNull?.takeIf { it > 0 } ?: unknown).coerceIn(0.56, 1.91).toFloat()
 
 /** Widens a grid header past the grid's horizontal content padding, so a banner runs edge to edge. */
 private fun Modifier.bleedHorizontal(bleed: Dp): Modifier = layout { measurable, constraints ->

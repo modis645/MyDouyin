@@ -11,6 +11,12 @@ enum Theme {
         dark: UIColor(hex: 0x000000)
     )
 
+    /// The page under a note community's white cards: a plain light gray, not `canvas`'s blue one.
+    static let noteCanvas = dynamic(
+        light: UIColor(hex: 0xF5F5F5),
+        dark: UIColor(hex: 0x000000)
+    )
+
     static let surface = dynamic(
         light: UIColor(hex: 0xFFFFFF),
         dark: UIColor(hex: 0x15161C)

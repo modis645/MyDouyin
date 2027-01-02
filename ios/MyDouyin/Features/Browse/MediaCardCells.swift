@@ -287,10 +287,6 @@ final class ShortVideoCardCell: UICollectionViewCell {
     private let authorLabel = UILabel()
     private let heartIcon = UIImageView()
     private let likesLabel = UILabel()
-    private var aspectConstraint: NSLayoutConstraint?
-    /// The sizes and gaps under the cover, each with its constant at the usual size.
-    private var scaledConstraints: [(constraint: NSLayoutConstraint, usual: CGFloat)] = []
-    private var scale: CGFloat = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -309,6 +305,7 @@ final class ShortVideoCardCell: UICollectionViewCell {
         artworkView.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(artworkView)
 
+        titleLabel.font = Theme.Font.cardTitleCompact()
         titleLabel.textColor = Theme.textPrimary
         titleLabel.numberOfLines = 2
         titleLabel.lineBreakMode = .byTruncatingTail
@@ -318,25 +315,33 @@ final class ShortVideoCardCell: UICollectionViewCell {
         avatarView.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(avatarView)
 
+        authorLabel.font = Theme.Font.meta()
         authorLabel.textColor = Theme.textSecondary
         authorLabel.lineBreakMode = .byTruncatingTail
         authorLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         authorLabel.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(authorLabel)
 
+        heartIcon.image = UIImage(
+            systemName: "heart",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 10.5, weight: .medium)
+        )
         heartIcon.tintColor = Theme.textTertiary
         heartIcon.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(heartIcon)
 
+        likesLabel.font = Theme.Font.tabularMeta(size: 11, weight: .medium)
         likesLabel.textColor = Theme.textSecondary
         likesLabel.setContentHuggingPriority(.required, for: .horizontal)
         likesLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         likesLabel.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(likesLabel)
 
-        setCoverRatio(3.0 / 4.0)
+        let coverShape = artworkView.heightAnchor.constraint(equalTo: artworkView.widthAnchor, multiplier: 4.0 / 3.0)
+        coverShape.priority = .defaultHigh
 
-        let scaled = [
+        NSLayoutConstraint.activate([
+            coverShape,
             titleLabel.topAnchor.constraint(equalTo: artworkView.bottomAnchor, constant: Theme.Space.sm),
             titleLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 2),
             titleLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -2),
@@ -351,10 +356,136 @@ final class ShortVideoCardCell: UICollectionViewCell {
             authorLabel.trailingAnchor.constraint(lessThanOrEqualTo: heartIcon.leadingAnchor, constant: -6),
             heartIcon.trailingAnchor.constraint(equalTo: likesLabel.leadingAnchor, constant: -3),
             likesLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -2),
+            artworkView.topAnchor.constraint(equalTo: contentView.topAnchor),
+            artworkView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            artworkView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            authorLabel.centerYAnchor.constraint(equalTo: avatarView.centerYAnchor),
+            heartIcon.centerYAnchor.constraint(equalTo: avatarView.centerYAnchor),
+            likesLabel.centerYAnchor.constraint(equalTo: avatarView.centerYAnchor),
+        ])
+    }
+
+    override var isHighlighted: Bool {
+        didSet {
+            UIView.animate(withDuration: 0.14) {
+                self.contentView.transform = self.isHighlighted ? CGAffineTransform(scaleX: 0.975, y: 0.975) : .identity
+            }
+        }
+    }
+
+    func configure(with card: MediaCard) {
+        let accent = Theme.accent(for: card.source)
+        artworkView.configure(
+            mood: card.artworkMood,
+            monogram: card.artworkMonogram,
+            topLeftText: card.coverBadge.isEmpty ? nil : card.coverBadge,
+            bottomRightText: card.formattedDuration.isEmpty ? nil : card.formattedDuration,
+            progress: card.progressFraction,
+            progressAccent: accent,
+            coverURL: card.coverURL
+        )
+        titleLabel.text = card.title
+        avatarView.configure(name: card.author, mood: card.artworkMood, fontSize: 9, avatarURL: card.authorAvatarURL)
+        authorLabel.text = card.author
+        likesLabel.text = card.likeCountText
+        heartIcon.isHidden = card.likeCountText.isEmpty
+    }
+}
+
+// MARK: - 2b. NoteCardCell (a note community's waterfall card)
+
+/// One white card of 小红书's waterfall: the cover to its edges, then two lines of title and the author's row. A video
+/// has a small play key at the cover's top right; a photo note has nothing on it.
+@MainActor
+final class NoteCardCell: UICollectionViewCell {
+    static let reuseId = "NoteCardCell"
+
+    static let cornerRadius: CGFloat = 5
+    private static let sideInset: CGFloat = 9
+    private static let gap: CGFloat = 8
+    private static let footerHeight: CGFloat = 18
+    private static let bottomInset: CGFloat = 10
+    private static let playKeySize: CGFloat = 22
+
+    private let artworkView = MediaArtworkView()
+    private let playKey = UIImageView()
+    private let titleLabel = UILabel()
+    private let avatarView = AvatarBadgeView()
+    private let authorLabel = UILabel()
+    private let heartIcon = UIImageView()
+    private let likesLabel = UILabel()
+    private var coverShape: NSLayoutConstraint?
+    /// Everything but the cover, each with its constant at the usual size.
+    private var scaledConstraints: [(constraint: NSLayoutConstraint, usual: CGFloat)] = []
+    private var scale: CGFloat = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        setup()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    private static func titleFont(_ scale: CGFloat) -> UIFont { .systemFont(ofSize: 14 * scale, weight: .medium) }
+
+    /// What is under the cover of a card `width` wide: a title of one line leaves the card shorter.
+    static func textHeight(title: String, width: CGFloat, scale: CGFloat) -> CGFloat {
+        let font = titleFont(scale)
+        let wanted = (title as NSString).boundingRect(
+            with: CGSize(width: width - sideInset * 2 * scale, height: .greatestFiniteMagnitude),
+            options: .usesLineFragmentOrigin, attributes: [.font: font], context: nil
+        ).height
+        let shown = title.isEmpty ? 0 : ceil(min(wanted, font.lineHeight * 2))
+        return shown + (gap * 2 + footerHeight + bottomInset) * scale
+    }
+
+    private func setup() {
+        contentView.backgroundColor = Theme.surface
+        contentView.applyContinuousCorners(Self.cornerRadius)
+        contentView.clipsToBounds = true
+
+        artworkView.layer.cornerRadius = 0
+        playKey.contentMode = .center
+        playKey.tintColor = .white
+        playKey.backgroundColor = UIColor(white: 0, alpha: 0.32)
+        titleLabel.textColor = Theme.textPrimary
+        titleLabel.numberOfLines = 2
+        titleLabel.lineBreakMode = .byTruncatingTail
+        authorLabel.textColor = Theme.textSecondary
+        authorLabel.lineBreakMode = .byTruncatingTail
+        authorLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        heartIcon.tintColor = Theme.textSecondary
+        likesLabel.textColor = Theme.textSecondary
+        likesLabel.setContentHuggingPriority(.required, for: .horizontal)
+        likesLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
+        for view in [artworkView, playKey, titleLabel, avatarView, authorLabel, heartIcon, likesLabel] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            contentView.addSubview(view)
+        }
+
+        let scaled = [
+            playKey.topAnchor.constraint(equalTo: artworkView.topAnchor, constant: Self.gap),
+            playKey.trailingAnchor.constraint(equalTo: artworkView.trailingAnchor, constant: -Self.gap),
+            playKey.widthAnchor.constraint(equalToConstant: Self.playKeySize),
+            playKey.heightAnchor.constraint(equalToConstant: Self.playKeySize),
+
+            titleLabel.topAnchor.constraint(equalTo: artworkView.bottomAnchor, constant: Self.gap),
+            titleLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Self.sideInset),
+            titleLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Self.sideInset),
+
+            avatarView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Self.sideInset),
+            avatarView.widthAnchor.constraint(equalToConstant: Self.footerHeight),
+            avatarView.heightAnchor.constraint(equalToConstant: Self.footerHeight),
+            avatarView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -Self.bottomInset),
+
+            authorLabel.leadingAnchor.constraint(equalTo: avatarView.trailingAnchor, constant: 5),
+            authorLabel.trailingAnchor.constraint(lessThanOrEqualTo: heartIcon.leadingAnchor, constant: -6),
+            heartIcon.trailingAnchor.constraint(equalTo: likesLabel.leadingAnchor, constant: -3),
+            likesLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Self.sideInset),
         ]
         scaledConstraints = scaled.map { ($0, $0.constant) }
-        setScale(1)
-
         NSLayoutConstraint.activate(scaled + [
             artworkView.topAnchor.constraint(equalTo: contentView.topAnchor),
             artworkView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
@@ -365,18 +496,15 @@ final class ShortVideoCardCell: UICollectionViewCell {
         ])
     }
 
-    /// Everything under the cover grows together, so its height is the usual one times `scale`.
     private func setScale(_ scale: CGFloat) {
         guard scale != self.scale else { return }
         self.scale = scale
-        let title = Theme.Font.cardTitleCompact(), meta = Theme.Font.meta()
-        titleLabel.font = title.withSize(title.pointSize * scale)
-        authorLabel.font = meta.withSize(meta.pointSize * scale)
-        likesLabel.font = Theme.Font.tabularMeta(size: 11 * scale, weight: .medium)
-        heartIcon.image = UIImage(
-            systemName: "heart",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 10.5 * scale, weight: .medium)
-        )
+        titleLabel.font = Self.titleFont(scale)
+        authorLabel.font = .systemFont(ofSize: 11.5 * scale)
+        likesLabel.font = Theme.Font.tabularMeta(size: 12 * scale, weight: .regular)
+        heartIcon.image = UIImage(systemName: "heart", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12 * scale, weight: .regular))
+        playKey.image = UIImage(systemName: "play.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 9 * scale, weight: .semibold))
+        playKey.layer.cornerRadius = Self.playKeySize * scale / 2
         for (constraint, usual) in scaledConstraints { constraint.constant = usual * scale }
     }
 
@@ -388,32 +516,15 @@ final class ShortVideoCardCell: UICollectionViewCell {
         }
     }
 
-    /// Width over height of the cover; a note keeps its own shape in a waterfall.
-    private func setCoverRatio(_ ratio: CGFloat) {
-        let multiplier = 1 / max(ratio, 0.01)
-        if let aspectConstraint, abs(aspectConstraint.multiplier - multiplier) < 0.001 { return }
-        aspectConstraint?.isActive = false
-        let constraint = artworkView.heightAnchor.constraint(equalTo: artworkView.widthAnchor, multiplier: multiplier)
-        constraint.priority = .defaultHigh
-        constraint.isActive = true
-        aspectConstraint = constraint
-    }
-
-    func configure(with card: MediaCard, coverRatio: CGFloat = 3.0 / 4.0, scale: CGFloat = 1, titleLines: Int = 2) {
-        titleLabel.numberOfLines = titleLines
-        setCoverRatio(coverRatio)
+    func configure(with card: MediaCard, scale: CGFloat) {
         setScale(scale)
-        let accent = Theme.accent(for: card.source)
-        artworkView.configure(
-            mood: card.artworkMood,
-            monogram: card.artworkMonogram,
-            topLeftText: card.coverBadge.isEmpty ? nil : card.coverBadge,
-            bottomRightText: card.formattedDuration.isEmpty ? nil : card.formattedDuration,
-            progress: card.progressFraction,
-            progressAccent: accent,
-            badgeScale: scale,
-            coverURL: card.coverURL
-        )
+        coverShape?.isActive = false
+        let shape = artworkView.heightAnchor.constraint(equalTo: artworkView.widthAnchor, multiplier: 1 / card.noteCoverRatio)
+        shape.priority = .defaultHigh
+        shape.isActive = true
+        coverShape = shape
+        artworkView.configure(mood: card.artworkMood, monogram: card.artworkMonogram, showBottomScrim: false, coverURL: card.coverURL)
+        playKey.isHidden = !card.isVideoNote
         titleLabel.text = card.title
         avatarView.configure(name: card.author, mood: card.artworkMood, fontSize: 9 * scale, avatarURL: card.authorAvatarURL)
         authorLabel.text = card.author

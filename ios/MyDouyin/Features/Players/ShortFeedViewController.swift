@@ -715,8 +715,8 @@ final class ShortFeedViewController: UIViewController {
             episodeId = ""
         }
         let resume = page.initialElapsedSec > 0 ? page.initialElapsedSec : nil
-        // The core marks every card of a swipe tab vertical; a tweet's poster has the video's own shape.
-        let isVertical = card.source.isTimelineLayout
+        // The core marks every card of a swipe tab vertical, and no note; a post's poster has the video's own shape.
+        let isVertical = card.source.isTimelineLayout || card.source.isWaterfallLayout
             ? card.coverRatio <= 1
             : card.isVertical || card.source == .hongguo || card.aspect == .vertical
         return FeedPoolEntry(
@@ -953,7 +953,7 @@ final class ShortFeedViewController: UIViewController {
 
         switch pages[currentIndex] {
         case .shortVideo(let card):
-            centerModePill.isHidden = false
+            centerModePill.isHidden = card.source.isWaterfallLayout // a note's picture has only the keys over it
             centerBingePill.isHidden = true
             ModeIcon.apply(card.source, to: centerModeIconView)
             if case .mix(let mix) = kind {
@@ -1332,7 +1332,12 @@ final class ShortFeedViewController: UIViewController {
                     }
                 case .shortVideo:
                     // A card from 观看历史 or a shared link carries neither date nor region.
-                    activeCell?.setAuthor(card.author, posted: session.card.postedText)
+                    if card.source.isWaterfallLayout {
+                        activeCell?.setNote(title: card.title, text: session.description, posted: session.card.postedText)
+                        activeCell?.setNoteAuthor(session.card)
+                    } else {
+                        activeCell?.setAuthor(card.author, posted: session.card.postedText)
+                    }
                     if !session.card.aiNotice.isEmpty { activeCell?.setAINotice(session.card.aiNotice) }
                     activeCell?.setMix(DouyinMix(session: session)?.barTitle ?? "")
                 }
@@ -1747,6 +1752,10 @@ final class ShortFeedViewController: UIViewController {
     /// The page of the author of the video on screen; 抖音's opens at that video (#1390). A live room,
     /// a 合集 card and a 私信 video (`live:`, `mix:`, `dmvideo:`) are not among the author's works.
     private func openCreator(of card: MediaCard) {
+        // A note from 观看历史 has no token for its author's page; its session has.
+        if card.source.isWaterfallLayout, card.authorToken.isEmpty, let session = pool.activeEngine?.state.session, session.card.id == card.id {
+            return router.openCreator(of: session.card, from: self)
+        }
         router.openCreator(of: card, at: card.source == .douyin && !card.id.contains(":") ? card.id : "", from: self)
     }
 
@@ -2045,7 +2054,7 @@ final class ShortFeedViewController: UIViewController {
     private var currentCreatorCard: MediaCard? {
         guard pages.indices.contains(currentIndex),
               case .shortVideo(let card) = pages[currentIndex],
-              card.source == .douyin && store.settings.leftSwipeOpensAuthor || card.source == .tiktok || card.source.isTimelineLayout,
+              card.source == .douyin && store.settings.leftSwipeOpensAuthor || card.source == .tiktok || card.source.isTimelineLayout || card.source.isWaterfallLayout,
               !card.authorId.isEmpty else {
             return nil
         }
@@ -2347,6 +2356,9 @@ final class ShortFeedViewController: UIViewController {
             })
         }
 
+        if card.source.isWaterfallLayout {
+            sheet.addAction(UIAlertAction(title: "锁定屏幕", style: .default) { [weak self] _ in self?.lockScreen() })
+        }
         if !card.isLive && !store.usesMockData {
             sheet.addAction(UIAlertAction(title: "离线下载", style: .default) { [weak self] _ in
                 self?.download(page)
@@ -3411,6 +3423,12 @@ private final class ShortFeedCell: UICollectionViewCell {
     /// 弹, the speed and 锁屏, over a short video's caption; a drama has them in its control bar.
     private let pillRow = UIStackView()
     private let authorButton = UIButton(type: .system)
+    /// A note's author over its text, as 小红书 has them, in place of the rail's avatar: picture and name, then 关注.
+    private let noteAuthorRow = UIStackView()
+    private let noteAuthorButton = UIControl()
+    private let noteAvatarView = AvatarBadgeView()
+    private let noteNameLabel = UILabel()
+    private let noteFollowButton = UIButton(type: .custom)
     /// What follows the author, nil before the cell shows a video.
     private var shownPosted: String?
     private let dramaBadgePill = UIView()
@@ -3585,6 +3603,7 @@ private final class ShortFeedCell: UICollectionViewCell {
         captionExpandButton.isHidden = true
         setAINotice("")
         setMix("")
+        noteAuthorRow.isHidden = true
         ambientPulseView.layer.removeAllAnimations()
         ambientPulseView.isHidden = true
         playerHost.subviews.forEach { $0.removeFromSuperview() }
@@ -4459,6 +4478,8 @@ private final class ShortFeedCell: UICollectionViewCell {
         captionStack.alignment = .leading
         captionStack.spacing = 6
         captionStack.addArrangedSubview(authorButton)
+        setupNoteAuthorRow()
+        captionStack.addArrangedSubview(noteAuthorRow)
         captionStack.addArrangedSubview(dramaBadgePill)
         captionStack.addArrangedSubview(dramaTitleLabel)
         captionStack.addArrangedSubview(captionLabel)
@@ -4511,6 +4532,44 @@ private final class ShortFeedCell: UICollectionViewCell {
             metaStack.trailingAnchor.constraint(equalTo: rightRail.leadingAnchor, constant: -14),
             emptyMeta,
             metaBottomToScrubber,
+        ])
+    }
+
+    private func setupNoteAuthorRow() {
+        noteAvatarView.isUserInteractionEnabled = false
+        noteNameLabel.font = .systemFont(ofSize: 15.5, weight: .semibold)
+        noteNameLabel.textColor = .white
+        noteNameLabel.shadowColor = UIColor.black.withAlphaComponent(0.48)
+        noteNameLabel.shadowOffset = CGSize(width: 0, height: 1)
+        for view in [noteAvatarView, noteNameLabel] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            noteAuthorButton.addSubview(view)
+        }
+        noteAuthorButton.accessibilityIdentifier = "shortFeed.noteAuthor"
+        noteAuthorButton.isAccessibilityElement = true
+        noteAuthorButton.accessibilityTraits = .button
+        noteAuthorButton.addTarget(self, action: #selector(didTapAvatar), for: .touchUpInside)
+        noteAuthorButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        noteFollowButton.titleLabel?.font = .systemFont(ofSize: 12.5, weight: .semibold)
+        noteFollowButton.layer.cornerRadius = 13
+        noteFollowButton.accessibilityIdentifier = "shortFeed.noteFollow"
+        noteFollowButton.addTarget(self, action: #selector(didTapFollowDot), for: .touchUpInside)
+        noteAuthorRow.spacing = 10
+        noteAuthorRow.alignment = .center
+        noteAuthorRow.isHidden = true
+        noteAuthorRow.addArrangedSubview(noteAuthorButton)
+        noteAuthorRow.addArrangedSubview(noteFollowButton)
+        NSLayoutConstraint.activate([
+            noteAvatarView.leadingAnchor.constraint(equalTo: noteAuthorButton.leadingAnchor),
+            noteAvatarView.topAnchor.constraint(equalTo: noteAuthorButton.topAnchor),
+            noteAvatarView.bottomAnchor.constraint(equalTo: noteAuthorButton.bottomAnchor),
+            noteAvatarView.widthAnchor.constraint(equalToConstant: 34),
+            noteAvatarView.heightAnchor.constraint(equalToConstant: 34),
+            noteNameLabel.leadingAnchor.constraint(equalTo: noteAvatarView.trailingAnchor, constant: 8),
+            noteNameLabel.trailingAnchor.constraint(equalTo: noteAuthorButton.trailingAnchor),
+            noteNameLabel.centerYAnchor.constraint(equalTo: noteAuthorButton.centerYAnchor),
+            noteFollowButton.widthAnchor.constraint(equalToConstant: 56),
+            noteFollowButton.heightAnchor.constraint(equalToConstant: 26),
         ])
     }
 
@@ -4871,6 +4930,23 @@ private final class ShortFeedCell: UICollectionViewCell {
         authorButton.setAttributedTitle(title, for: .normal)
     }
 
+    /// A note's author, whom a card from 观看历史 does not name until its session is here.
+    func setNoteAuthor(_ card: MediaCard) {
+        guard !card.author.isEmpty, noteNameLabel.text != card.author else { return }
+        noteNameLabel.text = card.author
+        noteAuthorButton.accessibilityLabel = card.author
+        noteAvatarView.configure(name: card.author, mood: card.artworkMood, fontSize: 14, avatarURL: card.authorAvatarURL)
+    }
+
+    /// A note's title, its text below, which comes with the session, and when and where it was posted.
+    func setNote(title: String, text: String, posted: String) {
+        let body = cleanNoteBody(text)
+        let shown = [noteTitle(title, body: body) ?? "", body].filter { !$0.isEmpty }.joined(separator: "\n")
+        if captionTexts == nil, captionLabel.attributedText?.string != shown { showCaption(shown) }
+        audioMetaLabel.text = posted
+        audioMetaLabel.isHidden = posted.isEmpty
+    }
+
     /// 抖音's words under the caption that AI made the video or may have (#1685), gone when there are none.
     func setAINotice(_ notice: String) {
         aiNoticeLabel.text = notice
@@ -4981,6 +5057,20 @@ private final class ShortFeedCell: UICollectionViewCell {
         } else {
             audioMetaLabel.text = metaTags.joined(separator: " · ")
             audioMetaLabel.isHidden = false
+        }
+
+        let isNote = card.source.isWaterfallLayout
+        noteAuthorRow.isHidden = !isNote
+        if isNote {
+            avatarContainer.isHidden = true
+            authorButton.isHidden = true
+            // 倍速 and 锁定屏幕 are behind 分享: a note's picture has only its text and the rail over it.
+            speedButton.isHidden = true
+            lockButton.isHidden = true
+            pillRow.isHidden = true
+            noteNameLabel.text = nil
+            setNoteAuthor(card)
+            setNote(title: card.title, text: "", posted: card.postedText)
         }
 
         updatePlaybackTime(elapsed: elapsedSec, duration: totalDurationSec)
@@ -5500,6 +5590,9 @@ private final class ShortFeedCell: UICollectionViewCell {
             for: .normal
         )
 
+        noteFollowButton.backgroundColor = followed ? UIColor.white.withAlphaComponent(0.20) : UIColor(hex: 0xFF2442)
+        noteFollowButton.setTitle(followed ? "已关注" : "关注", for: .normal)
+
         liveFollowButton.backgroundColor = followed ? UIColor.white.withAlphaComponent(0.20) : UIColor(hex: 0xFE2C55)
         liveFollowButton.setTitle(followed ? "已关注" : "关注", for: .normal)
     }
@@ -5550,7 +5643,7 @@ private final class ShortFeedCell: UICollectionViewCell {
         )
         isCaptionExpanded = false
         captionLabel.numberOfLines = 2
-        canExpandCaption = text.count > 34
+        canExpandCaption = text.count > 34 || text.contains("\n")
         refreshCaptionExpandButton()
     }
 
@@ -5825,7 +5918,7 @@ private final class ShortFeedCell: UICollectionViewCell {
     @objc private func didTapCaption() {
         guard canExpandCaption || isCaptionExpanded else { return }
         isCaptionExpanded.toggle()
-        captionLabel.numberOfLines = isCaptionExpanded ? 6 : collapsedCaptionLines
+        captionLabel.numberOfLines = isCaptionExpanded ? (noteAuthorRow.isHidden ? 6 : 12) : collapsedCaptionLines
         refreshCaptionExpandButton()
         UIView.animate(withDuration: 0.2) {
             self.placeTurnButton()

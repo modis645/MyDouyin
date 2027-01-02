@@ -165,7 +165,7 @@ final class UnifiedPluginTests: XCTestCase {
         XCTAssertEqual(card(community, aspect: .poster).destination, .player(.reader))
         XCTAssertEqual(card(xhs, aspect: .portrait, extra: ["contentKind": .string("gallery")]).destination, .post,
                        "a photo note opens its page")
-        XCTAssertEqual(card(xhs, aspect: .portrait).destination, .player(.longPlayer), "a video note plays")
+        XCTAssertEqual(card(xhs, aspect: .portrait).destination, .player(.shortFeed), "a video note plays in the swipe feed")
         XCTAssertEqual(card(ModeID(rawValue: "uninstalled.plugin"), aspect: .poster).destination, .player(.longPlayer),
                        "a stale history card of a removed plugin still opens")
     }
@@ -187,20 +187,21 @@ final class UnifiedPluginTests: XCTestCase {
     }
 
     func testWaterfallStacksEachNoteUnderTheShorterColumnAtItsCoverShape() {
-        let frames = BrowseViewController.waterfallFrames(ratios: [0.5, 1, 1, 0.75], columns: 2, width: 208, gutter: 8)
-        let text = BrowseViewController.waterfallTextHeight
+        let text: CGFloat = 66
+        let frames = BrowseViewController.waterfallFrames(ratios: [0.5, 1, 1, 0.75], columns: 2, width: 208, gutter: 8) { _, _ in text }
         XCTAssertEqual(frames.map(\.minX), [0, 108, 108, 0], "the tall first note leaves the right column shorter twice")
         XCTAssertEqual(frames[0].height, 200 + text, accuracy: 0.01)
         XCTAssertEqual(frames[1].height, 100 + text, accuracy: 0.01)
-        XCTAssertEqual(frames[2].minY, frames[1].maxY + 12, accuracy: 0.01)
+        XCTAssertEqual(frames[2].minY, frames[1].maxY + 8, accuracy: 0.01)
 
-        let larger = BrowseViewController.waterfallFrames(ratios: [1], columns: 1, width: 100, gutter: 8, scale: 1.5)
-        XCTAssertEqual(larger[0].height, 100 + text * 1.5, accuracy: 0.01, "the text under the cover grows, the cover follows its column")
+        let heights = ["短", String(repeating: "长标题", count: 20)].map { NoteCardCell.textHeight(title: $0, width: 190, scale: 1) }
+        XCTAssertLessThan(heights[0], heights[1], "a title of one line leaves the card shorter")
 
         var note = card(xhs, aspect: .portrait)
         XCTAssertEqual(note.coverRatio, 0.75, accuracy: 0.001, "no measured shape: the card's 3:4")
         note.extra["posterAspect"] = .double(0.6)
         XCTAssertEqual(note.coverRatio, 0.6, accuracy: 0.001)
+        XCTAssertEqual(note.noteCoverRatio, 0.75, accuracy: 0.001, "a taller cover is cropped in the waterfall")
     }
 
     /// 首页缩放 (#1450): the columns are those of a page as wide as this one divided by the scale.

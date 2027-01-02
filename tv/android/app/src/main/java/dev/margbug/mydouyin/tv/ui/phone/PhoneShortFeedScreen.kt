@@ -1159,6 +1159,7 @@ private fun ShortBottomChrome(
     dockRoom: Modifier,
 ) {
     val drama = mode == ShortCellMode.DRAMA_BINGE || mode == ShortCellMode.DRAMA_RECOMMEND
+    val note = mode == ShortCellMode.SHORT_VIDEO && vm.modeInfo(session.source).isWaterfallLayout
     val author = session.author.ifBlank { card?.author.orEmpty() }
     val canOpenCreator = canOpenCreatorPage(session, card)
     val openPage = playerCreatorOpener(vm)
@@ -1204,8 +1205,8 @@ private fun ShortBottomChrome(
                         }
                     }
                 }
-                // A drama's 弹 is in its control bar below.
-                if (!drama && !douyinRoom) {
+                // A drama's 弹 is in its control bar below; a note's 锁屏 is in the sheet alone.
+                if (!drama && !douyinRoom && !note) {
                     Row(
                         swipes.testTag(SHORT_PILLS_TAG).alpha(controlsOpacity),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1223,6 +1224,18 @@ private fun ShortBottomChrome(
                 }
                 if (look.captionShown && drama) {
                     DramaCaption(vm, session, card, swipes, Modifier.testTag(SHORT_CAPTION_TAG).alpha(look.captionAlpha))
+                } else if (look.captionShown && note) {
+                    Column(Modifier.testTag(SHORT_CAPTION_TAG).alpha(look.captionAlpha), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (author.isNotBlank()) {
+                            NoteAuthorRow(author, avatarFor(vm, session, card), session.actions, swipes, openPage.takeIf { canOpenCreator }) {
+                                vm.interact(InteractAction.FOLLOW)
+                            }
+                        }
+                        val text = noteCaption(session.title.ifBlank { card?.title.orEmpty() }, session.description)
+                        AutoTranslated(vm, session.source, text, onVideo(PhoneTypography.meta), swipes) { ExpandableCaption(it, swipes) }
+                        val posted = shortPostedText(session, LocalResources.current)
+                        if (posted.isNotEmpty()) PhoneText(posted, style = onVideo(PhoneTypography.meta).copy(color = Color(0xB8FFFFFF)), maxLines = 1)
+                    }
                 } else if (look.captionShown && !douyinRoom) {
                     Column(
                         Modifier.testTag(SHORT_CAPTION_TAG).alpha(look.captionAlpha),
@@ -1296,6 +1309,7 @@ private fun ShortBottomChrome(
                 onShare = if (drama) ({ share(context, session, card) }) else host.openOptions,
                 // A 图文 or 实况 post too, which plays its music (#2060).
                 onListen = if (card != null && listenTitleFor(card) != null) vm::startFeedListening else null,
+                avatarShown = !note,
                 compact = vm.settings.douyinCompactRail && session.source == Mode.DOUYIN && mode == ShortCellMode.SHORT_VIDEO,
                 // The rail is the side of the picture: a hold on it, on a button or between them, is 2× too (#1070).
                 modifier = swipes.padding(bottom = 8.dp).testTag(SHORT_RAIL_TAG).alpha(look.railAlpha).holdOverButtons(

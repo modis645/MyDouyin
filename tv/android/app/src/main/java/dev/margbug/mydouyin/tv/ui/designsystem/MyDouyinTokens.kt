@@ -256,6 +256,10 @@ fun detailMoodCanvasFor(mode: Mode): Color = when (mode) {
     else -> Color(0xFF101218)
 }
 
+/** The page under a note community's white cards: a plain light gray, not the theme's blue one. */
+fun MyDouyinColorTokens.onNotePage(): MyDouyinColorTokens =
+    if (isDark) this else Color(0xFFF5F5F5).let { copy(canvas = it, headerFrosted = it) }
+
 val LocalMyDouyinColors = staticCompositionLocalOf { BlackHoleDarkTokens }
 val LocalOnAccent = staticCompositionLocalOf { Color.White }
 

@@ -48,6 +48,28 @@ final class PhotoNoteTests: XCTestCase {
                       "a video keeps the series page")
     }
 
+    /// A video note plays in the swipe feed from its card and from 查看详情, over the videos around it alone.
+    func testVideoNoteOpensInTheSwipeFeedAmongTheVideosAroundIt() throws {
+        let store = AppStore(repository: MockMediaRepository.shared)
+        store.attachCore(state: .unavailable, client: nil, repository: nil)
+        let router = AppRouter(store: store)
+        let videos = ["v1", "v2"].map { card(xhs, id: $0, title: "视频\($0)", author: "小红", authorId: "u1") }
+        for open in [
+            { router.openCard(videos[1], playlist: [self.note(), videos[0], videos[1]], from: $0) },
+            { router.openDetail(for: videos[1], from: $0) },
+        ] as [(UIViewController) -> Void] {
+            let root = UIViewController()
+            show(root)
+            open(root)
+            let feed = try XCTUnwrap(root.presentedViewController as? ShortFeedViewController)
+            XCTAssertEqual(feed.currentPageCard?.id, "v2")
+            XCTAssertTrue(waitUntil { self.view("shortFeed.noteFollow", in: feed) != nil })
+            XCTAssertNotEqual(feed.currentPageIndex, 2, "the photo note is not swiped to")
+            root.dismiss(animated: false)
+            spin(0.2)
+        }
+    }
+
     func testPostThatTurnsOutAPhotoNoteHandsOverToTheNotePage() throws {
         let store = try coreStore()
         MockURLProtocol.route("/api/v1/modes/bili/detail", 200, Data("""
@@ -318,14 +340,14 @@ final class PhotoNoteTests: XCTestCase {
             return try XCTUnwrap(view as? UICollectionView)
         }
         func columns() throws -> Int {
-            Set(try grid().visibleCells.filter { $0 is ShortVideoCardCell }.map { Int($0.frame.minX) }).count
+            Set(try grid().visibleCells.filter { $0 is NoteCardCell }.map { Int($0.frame.minX) }).count
         }
         func sizes() throws -> [CGFloat] {
             try ["笔记0", "作者0", "100"].map { try XCTUnwrap(label($0, in: browse.view), $0).font.pointSize }
         }
         XCTAssertEqual(try columns(), 3)
         let longLabel = try XCTUnwrap(label("笔记1" + longTitle, in: browse.view))
-        XCTAssertGreaterThan(longLabel.bounds.height, longLabel.font.lineHeight * 2)
+        XCTAssertEqual(longLabel.bounds.height, longLabel.font.lineHeight * 2, accuracy: 1, "two lines at most")
         let usual = try sizes()
 
         let settings = PluginSettingsViewController(store: store, mode: xhs)
@@ -342,7 +364,7 @@ final class PhotoNoteTests: XCTestCase {
         XCTAssertEqual(try columns(), 2)
         for (larger, usual) in zip(try sizes(), usual) { XCTAssertEqual(larger, usual * 1.5, accuracy: 0.01) }
         XCTAssertEqual(store.settings.textScale(for: xhs), 1, "the notes' own text size is another setting")
-        for case let cell as ShortVideoCardCell in try grid().visibleCells {
+        for case let cell as NoteCardCell in try grid().visibleCells {
             cell.layoutIfNeeded()
             for case let text as UILabel in cell.contentView.subviews {
                 XCTAssertGreaterThanOrEqual(text.bounds.height + 0.5, text.intrinsicContentSize.height, "\(text.text ?? "") is cut off")

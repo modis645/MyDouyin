@@ -115,6 +115,7 @@ import dev.margbug.mydouyin.tv.ui.designsystem.glassBackdrop
 import dev.margbug.mydouyin.tv.ui.designsystem.glassDrop
 import dev.margbug.mydouyin.tv.ui.designsystem.modeAccentFor
 import dev.margbug.mydouyin.tv.ui.designsystem.rememberGlassBackdrop
+import dev.margbug.mydouyin.tv.ui.designsystem.onNotePage
 import dev.margbug.mydouyin.tv.ui.designsystem.rememberPhoneHaptics
 import dev.margbug.mydouyin.tv.ui.modeSupportsSearch
 import dev.margbug.mydouyin.tv.ui.rememberLocalBookPicker
@@ -164,7 +165,8 @@ internal fun PhoneShell(
     vm: AppViewModel,
     content: @Composable () -> Unit,
 ) {
-    val tokens = MyDouyinColors.current
+    val theme = MyDouyinColors.current
+    val tokens = if (vm.page == Page.FEED && vm.modeInfo().isWaterfallLayout) theme.onNotePage() else theme
     val immersive = vm.immersiveBrowseChrome && vm.page == Page.FEED
     // 私信 opens over the feed as a page of the theme's own.
     if (immersive && vm.dm == null) StatusBarBackingEffect(dark = true)
@@ -184,7 +186,7 @@ internal fun PhoneShell(
                 .then(if (immersive) Modifier else Modifier.statusBarsPadding()),
         ) {
             if (vm.page == Page.FEED && !immersive) {
-                PhoneBrowseHeader(vm)
+                CompositionLocalProvider(LocalMyDouyinColors provides tokens) { PhoneBrowseHeader(vm) }
             }
             PhonePullToRefreshBox(
                 refreshing = vm.browseListRefreshing(),

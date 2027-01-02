@@ -170,8 +170,8 @@ final class BrowseViewController: UIViewController, SystemNavigationBarHiding {
         }
     }
 
-    /// Height under a note's cover: two title lines, the author row and their spacing.
-    static let waterfallTextHeight: CGFloat = 66
+    /// Between a waterfall's cards, and from them to the page's edges.
+    private static let waterfallGutter: CGFloat = 5
 
     /// A waterfall's columns: as many as the page would have at `width / scale`, so larger cards come in fewer columns
     /// (#1450). At the usual size that is two to four; smaller cards on a wide page go past four.
@@ -184,23 +184,26 @@ final class BrowseViewController: UIViewController, SystemNavigationBarHiding {
 
     /// One group holding every card of a waterfall: each goes under the shortest column, as tall
     /// as its cover's shape at the column's width plus its text.
-    static func waterfallGroup(ratios: [CGFloat], columns: Int, width: CGFloat, gutter: CGFloat, scale: CGFloat, textHeight: CGFloat = waterfallTextHeight) -> NSCollectionLayoutGroup {
-        let frames = waterfallFrames(ratios: ratios, columns: columns, width: width, gutter: gutter, scale: scale, textHeight: textHeight)
+    private static func waterfallGroup(cards: [MediaCard], columns: Int, width: CGFloat, scale: CGFloat) -> NSCollectionLayoutGroup {
+        let frames = waterfallFrames(ratios: cards.map(\.noteCoverRatio), columns: columns, width: width, gutter: waterfallGutter) {
+            NoteCardCell.textHeight(title: cards[$0].title, width: $1, scale: scale)
+        }
         let height = max(frames.map(\.maxY).max() ?? 1, 1)
         return NSCollectionLayoutGroup.custom(
             layoutSize: NSCollectionLayoutSize(widthDimension: .absolute(width), heightDimension: .absolute(height))
         ) { _ in frames.map { NSCollectionLayoutGroupCustomItem(frame: $0) } }
     }
 
-    static func waterfallFrames(ratios: [CGFloat], columns: Int, width: CGFloat, gutter: CGFloat, scale: CGFloat = 1, textHeight: CGFloat = waterfallTextHeight) -> [CGRect] {
+    /// `textHeight` is what a card, by its index and width, has under its cover.
+    static func waterfallFrames(ratios: [CGFloat], columns: Int, width: CGFloat, gutter: CGFloat, textHeight: (Int, CGFloat) -> CGFloat) -> [CGRect] {
         let count = max(columns, 1)
         let columnWidth = max((width - gutter * CGFloat(count - 1)) / CGFloat(count), 1)
         var heights = Array(repeating: CGFloat(0), count: count)
-        return ratios.map { ratio in
+        return ratios.enumerated().map { index, ratio in
             let column = heights.indices.min { heights[$0] < heights[$1] } ?? 0
-            let itemHeight = columnWidth / max(ratio, 0.01) + textHeight * scale
+            let itemHeight = columnWidth / max(ratio, 0.01) + textHeight(index, columnWidth)
             let frame = CGRect(x: CGFloat(column) * (columnWidth + gutter), y: heights[column], width: columnWidth, height: itemHeight)
-            heights[column] += itemHeight + gutter * 1.5
+            heights[column] += itemHeight + gutter
             return frame
         }
     }
@@ -354,6 +357,9 @@ final class BrowseViewController: UIViewController, SystemNavigationBarHiding {
     private var collectionView: UICollectionView!
     private let refreshControl = UIRefreshControl()
     private let bottomTabVeilView = BottomTabVeilView()
+    /// The swipe feed opened from a note of this page, and the page's feed.
+    private weak var openedNoteFeed: ShortFeedViewController?
+    private var openedNoteKey: FeedKey?
 
     // Presentation A: Immersive full-screen swipe mode chrome & embedded child
     private let immersiveContainerView = UIView()
@@ -1052,6 +1058,7 @@ final class BrowseViewController: UIViewController, SystemNavigationBarHiding {
         collectionView.register(RankedPosterCardCell.self, forCellWithReuseIdentifier: RankedPosterCardCell.reuseId)
         collectionView.register(HeroSpotlightCell.self, forCellWithReuseIdentifier: HeroSpotlightCell.reuseId)
         collectionView.register(ShortVideoCardCell.self, forCellWithReuseIdentifier: ShortVideoCardCell.reuseId)
+        collectionView.register(NoteCardCell.self, forCellWithReuseIdentifier: NoteCardCell.reuseId)
         collectionView.register(DramaPosterCardCell.self, forCellWithReuseIdentifier: DramaPosterCardCell.reuseId)
         collectionView.register(LandscapeVideoCardCell.self, forCellWithReuseIdentifier: LandscapeVideoCardCell.reuseId)
         collectionView.register(LiveRoomCardCell.self, forCellWithReuseIdentifier: LiveRoomCardCell.reuseId)
@@ -1223,18 +1230,16 @@ final class BrowseViewController: UIViewController, SystemNavigationBarHiding {
 
         case .waterfall(let title, let items):
             let scale = store.settings.browseScale(for: store.activeMode)
-            let gutter: CGFloat = 8
+            let gutter = Self.waterfallGutter
             let group = Self.waterfallGroup(
-                ratios: items.map(\.coverRatio), columns: Self.waterfallColumns(width: width, scale: scale),
-                width: width - (gutter + 2) * 2, gutter: gutter, scale: scale,
-                textHeight: Self.waterfallTextHeight + (store.activeMode == .xhs ? ceil(Theme.Font.cardTitleCompact().lineHeight) : 0)
+                cards: items, columns: Self.waterfallColumns(width: width, scale: scale), width: width - gutter * 2, scale: scale
             )
             let layoutSection = NSCollectionLayoutSection(group: group)
             layoutSection.contentInsets = NSDirectionalEdgeInsets(
-                top: Theme.Space.sm,
-                leading: gutter + 2,
+                top: gutter,
+                leading: gutter,
                 bottom: Theme.Space.xxl,
-                trailing: gutter + 2
+                trailing: gutter
             )
             if title != nil {
                 layoutSection.boundarySupplementaryItems = [makeSectionHeaderItem()]
@@ -1631,10 +1636,11 @@ final class BrowseViewController: UIViewController, SystemNavigationBarHiding {
             immersiveTopBar.isHidden = true
             browseHeaderView.isHidden = false
             collectionView.isHidden = showingInbox
-            let activeCanvas = mode.isTimelineLayout ? XTimelinePalette.canvas : Theme.canvas
+            let activeCanvas = mode.isTimelineLayout ? XTimelinePalette.canvas : mode.isWaterfallLayout ? Theme.noteCanvas : Theme.canvas
+            bottomTabVeilView.canvas = mode.isWaterfallLayout ? Theme.noteCanvas : Theme.canvas
             view.backgroundColor = activeCanvas
             collectionView.backgroundColor = activeCanvas
-            browseHeaderCanvasTint.backgroundColor = activeCanvas.withAlphaComponent(mode.isTimelineLayout ? 0.94 : 0.76)
+            browseHeaderCanvasTint.backgroundColor = activeCanvas.withAlphaComponent(mode.isTimelineLayout || mode.isWaterfallLayout ? 0.94 : 0.76)
 
             sections = showingInbox ? [] : buildSections(mode: mode, channel: currentChannel)
 
@@ -1725,6 +1731,7 @@ final class BrowseViewController: UIViewController, SystemNavigationBarHiding {
                 self.pendingEmbeddedResetKey = nil
                 if loadError == nil { self.embeddedPageIndexByKey[key] = 0 }
             }
+            if key == self.openedNoteKey { self.openedNoteFeed?.appendItems(appendedItems.filter(\.isVideoNote)) }
             if key == self.currentFeedKey {
                 if let loadError, self.isShowingImmersiveSwipe, let swipeVC = self.embeddedSwipeVC,
                    !(self.feedStates[key]?.items.isEmpty ?? true) {
@@ -3481,12 +3488,10 @@ extension BrowseViewController: UICollectionViewDataSource, UICollectionViewDele
 
         case .waterfall(_, let items):
             guard let cell = collectionView.dequeueReusableCell(
-                withReuseIdentifier: ShortVideoCardCell.reuseId,
+                withReuseIdentifier: NoteCardCell.reuseId,
                 for: indexPath
-            ) as? ShortVideoCardCell else { return UICollectionViewCell() }
-            let card = items[indexPath.item]
-            cell.configure(with: card, coverRatio: card.coverRatio, scale: store.settings.browseScale(for: store.activeMode),
-                           titleLines: store.activeMode == .xhs ? 3 : 2)
+            ) as? NoteCardCell else { return UICollectionViewCell() }
+            cell.configure(with: items[indexPath.item], scale: store.settings.browseScale(for: store.activeMode))
             return cell
 
         case .feedList(let items, let showRanks):
@@ -3732,7 +3737,16 @@ extension BrowseViewController: UICollectionViewDataSource, UICollectionViewDele
                 return
             }
             router.openCard(card, playlist: section.playlist, from: self)
+            if case .waterfall = section { followOpenedNotes() }
         }
+    }
+
+    /// The swipe feed a video note opened goes on with this page's next notes, and they are here on the way back.
+    private func followOpenedNotes() {
+        guard let feed = presentedViewController as? ShortFeedViewController, let key = currentFeedKey else { return }
+        openedNoteFeed = feed
+        openedNoteKey = key
+        feed.onNeedMoreItems = { [weak self] in self?.loadFeed(key, reset: false) }
     }
 
     func collectionView(
@@ -4485,6 +4499,8 @@ private final class TopGradientScrimView: UIView {
 @MainActor
 private final class BottomTabVeilView: UIView {
     private let gradientLayer = CAGradientLayer()
+    /// The page's own background, which the veil fades to.
+    var canvas = Theme.canvas { didSet { updateColors() } }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -4510,7 +4526,7 @@ private final class BottomTabVeilView: UIView {
     }
 
     func updateColors() {
-        let resolved = Theme.canvas.resolvedColor(with: traitCollection)
+        let resolved = canvas.resolvedColor(with: traitCollection)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         gradientLayer.colors = [

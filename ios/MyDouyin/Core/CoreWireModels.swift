@@ -685,6 +685,9 @@ struct CorePlaySession: Codable, Sendable, Hashable {
     @Lenient var author: String = ""
     @Lenient var authorId: String = ""
     @Lenient var authorAvatar: String = ""
+    /// What a plugin's author page needs.
+    @Lenient var authorToken: String = ""
+    @Lenient var description: String = ""
     /// The day a short video was posted, as "2026-12-13", and the region, as "广东" (#1467).
     @Lenient var pubTime: String = ""
     /// When it was posted, in Unix seconds; 0 where the site gave no time.

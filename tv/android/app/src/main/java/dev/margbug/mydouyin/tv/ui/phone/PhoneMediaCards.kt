@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -180,7 +181,7 @@ private val HongguoLiveCoral = Color(0xFFFF5A4E)
 private val HongguoComicIndigo = Color(0xFF6366F1)
 private val LiveGreen = Color(0xFF22C55E)
 
-private fun Modifier.cardClicks(onClick: () -> Unit, onLongClick: (() -> Unit)?, longPress: () -> Unit): Modifier =
+internal fun Modifier.cardClicks(onClick: () -> Unit, onLongClick: (() -> Unit)?, longPress: () -> Unit): Modifier =
     if (onLongClick == null) clickable(role = Role.Button, onClick = onClick)
     else combinedClickable(role = Role.Button, onClick = onClick, onLongClick = { longPress(); onLongClick() })
 
@@ -303,6 +304,52 @@ internal fun ShortVideoCard(
         }
     }
 }
+
+internal const val NOTE_PLAY_KEY_TAG = "notePlayKey"
+
+/**
+ * One white card of 小红书's waterfall: the cover to its edges, then two lines of title and the author's row. A [video]
+ * has a small play key at the cover's top right; a photo note has nothing on it.
+ */
+@Composable
+internal fun NoteCard(card: MediaCard, cover: String, avatar: String, video: Boolean, modifier: Modifier = Modifier) {
+    val tokens = MyDouyinColors.current
+    Column(modifier.clip(RoundedCornerShape(5.dp)).background(tokens.surface)) {
+        MediaArtworkView(
+            url = cover,
+            seed = "${card.source.id}/${card.id}",
+            title = card.title,
+            // A taller or wider cover than 小红书 shows is cropped.
+            modifier = Modifier.fillMaxWidth().aspectRatio(coverRatioOf(card, unknown = 0.75).coerceIn(0.75f, 1.5f)).testTag(SHORT_CARD_COVER_TAG),
+            shape = RectangleShape,
+            topEnd = if (!video) null else {
+                {
+                    Box(
+                        Modifier.padding(2.dp).size(22.dp).background(Color(0x52000000), CircleShape).testTag(NOTE_PLAY_KEY_TAG),
+                        contentAlignment = Alignment.Center,
+                    ) { PhoneIcon(PhoneIcons.Play, null, Modifier.size(10.dp), tint = Color.White) }
+                }
+            },
+        )
+        Column(Modifier.padding(start = 9.dp, end = 9.dp, top = 8.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (card.title.isNotBlank()) TitleText(card.title, lines = 2)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                AvatarBadgeView(card.author.ifBlank { card.title }, url = avatar, size = 18.dp)
+                PhoneText(card.author, Modifier.weight(1f), style = PhoneTypography.meta.copy(fontSize = 11.5.sp), color = tokens.textSecondary, maxLines = 1)
+                val likes = card.extraCount("likeCount", "likes")
+                if (likes != null && likes > 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        PhoneIcon(PhoneIcons.Heart, null, Modifier.size(14.dp), tint = tokens.textSecondary)
+                        MetaText(cardCompactCount(likes))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A waterfall's columns (iOS `waterfallColumns`). */
+internal fun noteColumns(width: Dp): Int = if (width >= 960.dp) 4 else if (width >= 600.dp) 3 else 2
 
 private fun MediaCard.hongguoMetrics(star: String): List<String> {
     val value = score.trim().removeSuffix("分").trim()

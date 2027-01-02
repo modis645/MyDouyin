@@ -166,9 +166,12 @@ data class ModeInfo(
 ) {
     val isFeedLayout: Boolean get() = layout.equals(LAYOUT_FEED, ignoreCase = true)
 
+    /** A note community (小红书, Instagram), browsed as a waterfall of white cards. */
+    val isWaterfallLayout: Boolean get() = layout.equals(LAYOUT_WATERFALL, ignoreCase = true)
+
     /** A community of posts (小红书, Instagram, 推特): each work is one post and its comments, not a film (#1484). */
     val isSocialLayout: Boolean
-        get() = layout.equals(LAYOUT_WATERFALL, ignoreCase = true) || layout.equals(LAYOUT_TIMELINE, ignoreCase = true)
+        get() = isWaterfallLayout || layout.equals(LAYOUT_TIMELINE, ignoreCase = true)
 }
 
 /** How a plugin asks for its works to be played (internal/plugin PlayerSpec, #1449); the user's own choice wins. */

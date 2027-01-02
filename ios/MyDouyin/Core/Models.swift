@@ -178,7 +178,8 @@ struct MediaCard: Hashable, Sendable {
         case .reader, .feed: return extra["contentKind"]?.stringValue == "video" ? .longPlayer : .reader
         case .audio: return .audio
         case .comic: return .comic
-        case .video: return source.player.playsVertically && !isLive ? .shortFeed : .longPlayer
+        // A note community's video is one post, swiped through full screen as its site's own app does.
+        case .video: return (source.player.playsVertically || source.isWaterfallLayout) && !isLive ? .shortFeed : .longPlayer
         }
     }
 
@@ -191,6 +192,12 @@ struct MediaCard: Hashable, Sendable {
         } ?? 0
         return measured > 0 ? CGFloat(min(max(measured, 0.5), 2)) : aspect.widthToHeight
     }
+
+    /// A note community's video: the swipe player is its page, so it has no detail page.
+    var isVideoNote: Bool { source.isWaterfallLayout && destination == .player(.shortFeed) }
+
+    /// `coverRatio` within what 小红书 shows a cover at in its waterfall: a taller or wider one is cropped.
+    var noteCoverRatio: CGFloat { min(max(coverRatio, 0.75), 1.5) }
 
     /// A book imported from a file (#1478); the core's `fq.BookRef` names them so. 番茄's voices
     /// do not read it.
@@ -832,6 +839,8 @@ struct PlaySessionData: Hashable, Sendable {
     let danmaku: DanmakuSourceInfo
     var actions: PlayActionState
     let nextCard: MediaCard?
+    /// A post's own text, for a player with no detail page to read it on.
+    var description = ""
     /// A 图文 post's pictures (#1388); the stream is the music under them.
     var photoURLs: [URL] = []
     /// What 空降助手 may skip or color (#1716).
