@@ -954,6 +954,10 @@ func (c *Client) t4Call(ctx context.Context, site Site, params url.Values) ([]by
 // ---------------------------------------------------------------- Home
 
 func (c *Client) Home(ctx context.Context, site Site) (*HomeResult, error) {
+	return c.home(ctx, site, true)
+}
+
+func (c *Client) home(ctx context.Context, site Site, withItems bool) (*HomeResult, error) {
 	var r *result
 	var err error
 	switch site.Type {
@@ -961,17 +965,14 @@ func (c *Client) Home(ctx context.Context, site Site) (*HomeResult, error) {
 		r, err = c.t4Result(ctx, site, url.Values{"filter": {"true"}})
 	case SiteSpider:
 		r, err = c.spiderResult(ctx, site, "homeContent", map[string]string{"filter": "true"})
-		if err == nil && len(r.items) == 0 {
+		if withItems && err == nil && len(r.items) == 0 {
 			if rec, err2 := c.spiderResult(ctx, site, "homeVideoContent", nil); err2 == nil {
 				r.items = rec.items
 			}
 		}
 	case SiteCMSJSON, SiteCMSXML:
-		var data []byte
-		if data, err = c.siteGet(ctx, site, nil); err == nil {
-			r, err = parseResult(site, data)
-		}
-		if err == nil {
+		r, err = c.cmsResult(ctx, site, nil)
+		if withItems && err == nil {
 			r.items = c.fetchPic(ctx, site, r.items)
 		}
 	default:

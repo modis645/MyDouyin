@@ -58,7 +58,7 @@ func (c *Client) ProbeSites(ctx context.Context, sites []Site, onDone func(SiteP
 			case sem <- struct{}{}:
 				sctx, cancel := context.WithTimeout(ctx, probeTimeout)
 				start := time.Now()
-				res, err := c.Home(sctx, s)
+				res, err := c.home(sctx, s, false)
 				p.LatencyMs = int(time.Since(start).Milliseconds())
 				cancel()
 				<-sem

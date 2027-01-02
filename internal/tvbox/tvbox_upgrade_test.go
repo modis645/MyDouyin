@@ -618,7 +618,10 @@ func TestProbeSites(t *testing.T) {
 			time.Sleep(150 * time.Millisecond)
 			io.WriteString(w, home)
 		case "/fast":
-			io.WriteString(w, home)
+			if r.URL.Query().Has("ids") {
+				t.Error("site probe requested cover details")
+			}
+			io.WriteString(w, strings.ReplaceAll(home, `,"vod_pic":"p"`, ""))
 		default:
 			http.Error(w, "down", http.StatusInternalServerError)
 		}
