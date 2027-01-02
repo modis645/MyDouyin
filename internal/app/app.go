@@ -1008,7 +1008,7 @@ type app struct {
 	groupBox              ui.Handle
 	dyDock                dockLayout
 	biliSidebar           dockLayout
-	biliSeasonByDate      map[int64]bool // the 合集, by id, whose order was chosen since launch: by publish time, or as B站 has it (#1965)
+	biliSeasonByDate      map[int64]bool // the 合集, by id, whose order was chosen; through biliSeasonOrders
 	biliBar               dockLayout              // the B 站 player's bar (#1961)
 	edge                  modeDock            // the mode switcher out of the window's left edge
 	edgeModesOpen         bool                // the other modes listed beside a dock at the edge over a video (#890)

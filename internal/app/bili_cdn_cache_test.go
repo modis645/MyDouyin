@@ -148,7 +148,8 @@ func TestBiliCDNSettingsSequential(t *testing.T) {
 	if err != nil || bytes.Contains(raw, []byte("sample=1")) {
 		t.Fatal("expected hostname-only records")
 	}
-	click("设为首选")
+	clickScrolled(t, tt, "设为首选")
+	tt.Frame()
 	if loadBiliAccelPrefs(a.biliDir()).CDN.Pinned == "" || !tt.HasText("手动优选") {
 		t.Fatal("pin not saved")
 	}

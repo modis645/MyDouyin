@@ -1,8 +1,11 @@
 package app
 
 var enTextBiliSeasonOrder1965 = map[string]string{
-	"检测到本合集顺序与发布时间不一致，是否按发布时间重排？":          "This collection is not in order of publish time. Sort it by publish time?",
-	"只在本机按从早到晚重排，连播也按新顺序；之后可在「选集」里随时切回原序。": "Sorted oldest first on this device only, and autoplay follows. You can switch back any time in the episode list.",
+	"检测到本合集顺序与发布时间不一致，是否按发布时间重排？":                              "This collection is not in order of publish time. Sort it by publish time?",
+	"只在本机按从早到晚重排，连播也按新顺序；之后可在「选集」里随时切回原序。不想再问可在「设置 → 哔哩哔哩」关闭。": "Sorted oldest first on this device only, and autoplay follows. You can switch back any time in the episode list. To stop being asked, turn it off in Settings → Bilibili.",
+	"合集顺序错乱时询问重排":   "Ask to sort collections out of order",
+	"合集顺序错乱时询问重排开关": "Ask to sort collections out of order switch",
+	"合集的发布时间来回跳时，询问是否按发布时间重排，每个合集只问一次；关闭后保持原序，仍可在「选集」里切换": "When a collection jumps back and forth in publish time, ask once whether to sort it. Off keeps Bilibili's order; you can still switch in the episode list",
 	"否，保持原序":      "No, keep the order",
 	"是，重排":        "Yes, sort",
 	"合集按发布时间排列":   "Collection by publish time",

@@ -278,6 +278,7 @@ type settings struct {
 	BiliKeepTopBar        bool           `json:"biliKeepTopBar,omitempty"` // the top bar and tabs stay in 网页全屏 and 沉浸 (#1957)
 	BiliPauseOnSwitch     bool           `json:"biliPauseOnSwitch,omitempty"`
 	BiliFocusMainOnReturn bool           `json:"biliFocusMainOnReturn,omitempty"`
+	BiliSeasonNoAsk       bool           `json:"biliSeasonNoAsk,omitempty"` // a 合集 out of order of publish time plays as B站 has it, unasked (#2124)
 	BiliNoHoverPreview    bool           `json:"biliNoHoverPreview,omitempty"`
 	BiliWatchLaterReverse bool           `json:"biliWatchLaterReverse,omitempty"` // 稍后再看 shown last to first (#1532)
 	BiliWatchLaterDrop    bool           `json:"biliWatchLaterDrop,omitempty"`    // a video of 稍后再看 played through leaves it (#1567)
@@ -648,6 +649,7 @@ func (s settings) equal(other settings) bool {
 		s.BiliKeepTopBar == other.BiliKeepTopBar &&
 		s.BiliPauseOnSwitch == other.BiliPauseOnSwitch &&
 		s.BiliFocusMainOnReturn == other.BiliFocusMainOnReturn &&
+		s.BiliSeasonNoAsk == other.BiliSeasonNoAsk &&
 		s.BiliNoHoverPreview == other.BiliNoHoverPreview &&
 		s.BiliWatchLaterReverse == other.BiliWatchLaterReverse &&
 		s.BiliWatchLaterDrop == other.BiliWatchLaterDrop &&
@@ -1330,6 +1332,7 @@ func (a *app) applySettings(s settings, load bool, file string) {
 	a.biliImmersivePanel = s.BiliImmersivePanel
 	a.settingsSave.biliWindowMode = normalizeBiliWindowMode(s.BiliWindowMode)
 	a.settingsSave.biliFocusMainOnReturn = s.BiliFocusMainOnReturn
+	a.settingsSave.biliSeasonNoAsk = s.BiliSeasonNoAsk
 	a.settingsSave.biliWheelVolumeOff = s.BiliWheelVolumeOff
 	a.settingsSave.biliKeepTopBar = s.BiliKeepTopBar
 	a.settingsSave.biliPauseOnSwitch = s.BiliPauseOnSwitch
@@ -1694,6 +1697,7 @@ func (a *app) current() settings {
 		BiliImmersivePanel:    a.biliImmersivePanel,
 		BiliWindowMode:        a.biliWindowModeValue(),
 		BiliFocusMainOnReturn: a.settingsSave.biliFocusMainOnReturn,
+		BiliSeasonNoAsk:       a.settingsSave.biliSeasonNoAsk,
 		BiliWheelVolumeOff:    a.settingsSave.biliWheelVolumeOff,
 		BiliKeepTopBar:        a.settingsSave.biliKeepTopBar,
 		BiliPauseOnSwitch:     a.settingsSave.biliPauseOnSwitch,
@@ -1790,6 +1794,7 @@ type settingsWriter struct {
 	// Bilibili video window mode persisted across restarts (#541).
 	biliWindowMode        string
 	biliFocusMainOnReturn bool
+	biliSeasonNoAsk       bool
 	biliWheelVolumeOff    bool
 	biliKeepTopBar        bool
 	biliPauseOnSwitch     bool
@@ -3208,6 +3213,12 @@ func (a *app) settingsModeSection(s *settingsUI, m appMode, isCurrent, collapsib
 			})
 			s.row("播放时保留顶栏与标签页", "网页全屏与沉浸布局播放时，搜索与账户那一行和标签栏一直显示，画面排在它们下方；全屏仍只显示视频", func() {
 				ui.Switch(c.Key("biliKeepTopBar"), &a.settingsSave.biliKeepTopBar).Label(tl("播放时保留顶栏与标签页开关"))
+			})
+			s.row("合集顺序错乱时询问重排", "合集的发布时间来回跳时，询问是否按发布时间重排，每个合集只问一次；关闭后保持原序，仍可在「选集」里切换", func() {
+				ask := !a.settingsSave.biliSeasonNoAsk
+				if ui.Switch(c.Key("biliSeasonAsk"), &ask).Label(tl("合集顺序错乱时询问重排开关")).Changed() {
+					a.settingsSave.biliSeasonNoAsk = !ask
+				}
 			})
 			density := func(scope, key, label string) {
 				labels := make([]string, len(biliGridSpecs))

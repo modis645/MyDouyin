@@ -1,8 +1,12 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -17,6 +21,25 @@ type biliSeasonOrder struct {
 	byDate bool                 // what bp.detail.Season is in now
 	ask    bool                 // the order has not been chosen yet
 	open   bool                 // the dialog asking is up
+}
+
+// biliSeasonMixed reports that a 合集 goes back and forth in time, more than
+// one step in four against the rest. Of 71 合集 in 热门, 49 had an episode out
+// of place, most of them only one or two in a list otherwise in order, oldest
+// or newest first; 18 are mixed (#2124). Episodes a day apart or less count as
+// put out together.
+func biliSeasonMixed(eps []bili.SeasonEpisode) bool {
+	const together = 24 * time.Hour
+	later, earlier := 0, 0
+	for i := 1; i < len(eps); i++ {
+		switch d := eps[i].PubDate.Sub(eps[i-1].PubDate); {
+		case d > together:
+			later++
+		case d < -together:
+			earlier++
+		}
+	}
+	return 4*min(later, earlier) > later+earlier
 }
 
 func biliEpisodesByDate(a, b bili.SeasonEpisode) int { return a.PubDate.Compare(b.PubDate) }
@@ -38,10 +61,30 @@ func (a *app) biliReadSeason(bp *biliPlayer) {
 		return
 	}
 	bp.season.source = sn.Episodes
-	ask := !bp.hasPlaylist()
+	ask := !bp.hasPlaylist() && !a.settingsSave.biliSeasonNoAsk && biliSeasonMixed(sn.Episodes)
 	bp.season.ask, bp.season.open = ask, ask
 	a.biliSyncSeason(bp)
 }
+
+// biliSeasonOrders are the 合集, by id, whose order was chosen: by publish time,
+// or as B站 has it. Every window shares them, and they are kept over a restart
+// (#2124).
+func (a *app) biliSeasonOrders() map[int64]bool {
+	h := a.hostApp()
+	if h.biliSeasonByDate == nil {
+		if dir := h.biliDir(); dir != "" {
+			if data, err := os.ReadFile(filepath.Join(dir, biliSeasonOrdersFile)); err == nil {
+				_ = json.Unmarshal(data, &h.biliSeasonByDate)
+			}
+		}
+		if h.biliSeasonByDate == nil {
+			h.biliSeasonByDate = map[int64]bool{}
+		}
+	}
+	return h.biliSeasonByDate
+}
+
+const biliSeasonOrdersFile = "bili-season-orders.json"
 
 // biliSyncSeason puts bp's 合集 in the order chosen for it, here or in another
 // window.
@@ -50,7 +93,7 @@ func (a *app) biliSyncSeason(bp *biliPlayer) {
 	if s.source == nil || bp.detail.Season == nil {
 		return
 	}
-	byDate, chosen := a.biliSeasonByDate[bp.detail.Season.ID]
+	byDate, chosen := a.biliSeasonOrders()[bp.detail.Season.ID]
 	if !chosen {
 		return
 	}
@@ -72,10 +115,11 @@ func (a *app) biliOrderSeason(bp *biliPlayer, byDate bool) {
 	if bp.detail.Season == nil {
 		return
 	}
-	if a.biliSeasonByDate == nil {
-		a.biliSeasonByDate = map[int64]bool{}
+	orders := a.biliSeasonOrders()
+	orders[bp.detail.Season.ID] = byDate
+	if dir := a.hostApp().biliDir(); dir != "" {
+		writeJSONAtomic(filepath.Join(dir, biliSeasonOrdersFile), orders)
 	}
-	a.biliSeasonByDate[bp.detail.Season.ID] = byDate
 	a.biliSyncSeason(bp)
 }
 
@@ -92,7 +136,7 @@ func (a *app) biliSeasonOrderDialog(c *ui.Context, bp *biliPlayer) {
 		back.Background(ui.RGBA(0, 0, 0, 0.5))
 		panel.Width(min(400, width-32)).Radius(16).Padding(20).Gap(12).Background(pal.popover).Label(tl(ask))
 		ui.Text(c, tl(ask)).FontSize(16).LineHeight(1.4).FontWeight(boldWeight(700)).TextColor(pal.strong)
-		ui.Text(c, tl("只在本机按从早到晚重排，连播也按新顺序；之后可在「选集」里随时切回原序。")).FontSize(13).LineHeight(1.5).TextColor(pal.muted)
+		ui.Text(c, tl("只在本机按从早到晚重排，连播也按新顺序；之后可在「选集」里随时切回原序。不想再问可在「设置 → 哔哩哔哩」关闭。")).FontSize(13).LineHeight(1.5).TextColor(pal.muted)
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
 			if ui.Button(c.Key("keep"), tl("否，保持原序")).Clicked() {
 				a.biliOrderSeason(bp, false)
