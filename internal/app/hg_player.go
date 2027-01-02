@@ -2712,7 +2712,7 @@ func (a *app) hgStage(c *ui.Context, h *hgApp, hp *hgPlayer) {
 		px, py, over := box.PointerPosition()
 		overBar := over && bounds.H > 0 && py >= bounds.H-72
 		overOverlay := over && !a.clear && hp.hud.overlayHovered
-		pinned := !a.clear && a.overlaysKept() || hp.paused || hp.dragging ||
+		pinned := a.controlsKept(a.clear, hp.paused) || hp.dragging ||
 			(len(hp.episodes) == 0 && (hp.series.IsUpcoming() || hp.listLoaded)) ||
 			hp.errInfo.Kind != hg.ErrKindNone || hp.listErr.Kind != hg.ErrKindNone ||
 			hp.qualityOpen || hp.speedOpen || hp.volumeOpen || hp.subtitleOpen || hp.moreOpen || hp.dmSettingsOpen ||
@@ -2749,7 +2749,7 @@ func (a *app) hgStage(c *ui.Context, h *hgApp, hp *hgPlayer) {
 				a.hgPlaybackCover(c, h, hp.stageCover())
 			}
 			a.slideIn(c, epKey, hp.stageCover(), h.img, bounds.H)
-			if hp.paused && hp.pl.vp != nil && hp.errInfo.Kind == hg.ErrKindNone {
+			if wantControls && hp.paused && hp.pl.vp != nil && hp.errInfo.Kind == hg.ErrKindNone {
 				ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
 					ui.Icon(c, iconPlay).Size(60, 60).TextColor(white).Opacity(0.85)
 				})

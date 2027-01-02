@@ -14,6 +14,15 @@ import (
 // off, or its key is held while it is on.
 func (a *app) overlaysKept() bool { return a.keepOverlay != !a.immersiveAt.IsZero() }
 
+// controlsKept reports whether a player's controls stay up. A pause brings them
+// up in 清屏 only: 沉浸播放 keeps to the picture through it, its key shows them.
+func (a *app) controlsKept(clear, paused bool) bool {
+	if clear {
+		return paused
+	}
+	return a.overlaysKept()
+}
+
 func (a *app) toggleImmersive() { a.keepOverlay = !a.keepOverlay }
 
 func (a *app) immersiveState() string { return onOff(a.keepOverlay, "已关闭", "已开启") }

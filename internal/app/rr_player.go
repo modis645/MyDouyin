@@ -1851,7 +1851,7 @@ func (a *app) rrStage(c *ui.Context, r *rrApp, rp *rrPlayer, attachFooter bool) 
 		px, py, over := box.PointerPosition()
 		overBar := over && bounds.H > 0 && py >= bounds.H-96
 		overOverlay := over && !a.clear && rp.hud.overlayHovered
-		pinned := !a.clear && a.overlaysKept() || rp.paused || rp.dragging || rp.errMsg != "" ||
+		pinned := a.controlsKept(a.clear, rp.paused) || rp.dragging || rp.errMsg != "" ||
 			rp.skip.open || rp.qualityOpen || rp.speedOpen || rp.volumeOpen || rp.subtitleOpen || rp.dmSettingsOpen || overBar || overOverlay
 		wantControls, hideIn := rp.hud.want(now, px, py, over, pinned)
 		a.clearStage = true
@@ -1875,7 +1875,7 @@ func (a *app) rrStage(c *ui.Context, r *rrApp, rp *rrPlayer, attachFooter bool) 
 					}
 				})
 			}
-			if rp.paused && rp.pl.vp != nil && rp.errMsg == "" {
+			if wantControls && rp.paused && rp.pl.vp != nil && rp.errMsg == "" {
 				ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
 					ui.Icon(c, iconPlay).Size(60, 60).TextColor(white).Opacity(0.85)
 				})

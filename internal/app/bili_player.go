@@ -2607,7 +2607,7 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer, attachFooter 
 		}
 		bp.clearWas = clear
 		inlineDM := !attachFooter
-		pinned := !clear && a.overlaysKept() || bp.paused || bp.dragging || bp.errMsg != "" ||
+		pinned := a.controlsKept(clear, bp.paused) || bp.dragging || bp.errMsg != "" ||
 			bp.audioOpen || bp.qualityOpen || bp.speedOpen || bp.volumeOpen || bp.dmSettingsOpen || bp.subtitleOpen || bp.moreOpen || bp.chaptersOpen || bp.epsOpen || bp.coinOpen || bp.favOpen ||
 			(inlineDM && (c.Focused(bp.dmInputBox) || bp.dmSending)) ||
 			overBar || overOverlay ||
@@ -2648,7 +2648,7 @@ func (a *app) biliStage(c *ui.Context, b *biliApp, bp *biliPlayer, attachFooter 
 					}
 				})
 			}
-			if bp.paused && bp.pl.vp != nil && bp.errMsg == "" {
+			if wantControls && bp.paused && bp.pl.vp != nil && bp.errMsg == "" {
 				ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
 					ui.Icon(c, iconPlay).Size(60, 60).TextColor(white).Opacity(0.85)
 				})

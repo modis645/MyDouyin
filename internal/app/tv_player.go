@@ -2282,7 +2282,7 @@ func (a *app) tvStage(c *ui.Context, t *tvApp, tp *tvPlayer) {
 		bounds := box.Bounds()
 		px, py, over := box.PointerPosition()
 		overBar := over && bounds.H > 0 && py >= bounds.H-96
-		pinned := !a.clear && a.overlaysKept() || tp.paused || tp.dragging || tp.errMsg != "" || tp.detailErr != "" ||
+		pinned := a.controlsKept(a.clear, tp.paused) || tp.dragging || tp.errMsg != "" || tp.detailErr != "" ||
 			tp.menuOpen() || overBar || tp.hud.overlayHovered
 		wantControls, hideIn := tp.hud.want(c.Now(), px, py, over, pinned)
 		a.clearStage = true
@@ -2305,7 +2305,7 @@ func (a *app) tvStage(c *ui.Context, t *tvApp, tp *tvPlayer) {
 					}
 				})
 			}
-			if tp.paused && tp.pl.vp != nil && tp.errMsg == "" {
+			if wantControls && tp.paused && tp.pl.vp != nil && tp.errMsg == "" {
 				ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
 					ui.Icon(c, iconPlay).Size(60, 60).TextColor(white).Opacity(0.85)
 				})

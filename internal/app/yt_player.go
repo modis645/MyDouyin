@@ -1791,7 +1791,7 @@ func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
 		now := c.Now()
 		px, py, over := box.PointerPosition()
 		overBar := over && bounds.H > 0 && py >= bounds.H-72
-		pinned := !a.clear && a.overlaysKept() || yp.paused || yp.dragging || yp.errMsg != "" ||
+		pinned := a.controlsKept(a.clear, yp.paused) || yp.dragging || yp.errMsg != "" ||
 			yp.qualityOpen || yp.speedOpen || yp.volumeOpen || yp.subtitleOpen || yp.audioOpen || yp.moreOpen || overBar
 		wantControls, hideIn := yp.hud.want(now, px, py, over, pinned)
 		if hideIn > 0 {
@@ -1814,7 +1814,7 @@ func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
 					}
 				})
 			}
-			if yp.paused && yp.pl.vp != nil && yp.errMsg == "" {
+			if wantControls && yp.paused && yp.pl.vp != nil && yp.errMsg == "" {
 				ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
 					ui.Icon(c, iconPlay).Size(60, 60).TextColor(white).Opacity(0.85)
 				})

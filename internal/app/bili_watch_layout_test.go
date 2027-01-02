@@ -274,7 +274,7 @@ func TestBiliBarDrawerToggleOnlyInTheater(t *testing.T) {
 	t.Parallel()
 	a, tt := newBiliPlayingApp(t, &stubBiliService{})
 	waitUntil(t, a, tt, "stream", func() bool { return a.bili.player.pl.vp != nil })
-	a.bili.player.paused = true // the bar stays
+	a.keepOverlay = true // the bar stays
 	tt.SetSize(1400, 860)
 	for _, immersive := range []string{"", "immersive"} {
 		a.biliWatchLayout = immersive
@@ -356,7 +356,7 @@ func TestBiliPipPlaysTheVideo(t *testing.T) {
 	t.Parallel()
 	a, tt := biliPipApp(t)
 	bp := a.bili.player
-	bp.paused = true // the bar stays
+	bp.paused, a.keepOverlay = true, true // the bar stays
 	tt.Frame()
 	if err := tt.Click("小窗"); err != nil {
 		t.Fatalf("小窗: %v", err)
@@ -519,7 +519,7 @@ func TestBiliLivePip(t *testing.T) {
 	a.biliOpenLive(bili.LiveRoom{RoomID: 7, Title: "深夜电台", UName: "主播"})
 	waitUntil(t, a, tt, "live playing", func() bool { return a.bili.live != nil && a.bili.live.pl.vp != nil && !a.bili.live.loading })
 	lp := a.bili.live
-	lp.paused = true // the bar stays
+	lp.paused, a.keepOverlay = true, true // the bar stays
 	tt.SetSize(1400, 860)
 	tt.Frame()
 	if _, ok := tt.Access("切换侧栏"); ok {
@@ -802,7 +802,7 @@ func TestBiliImmersiveMergesDanmakuIntoFloatingBar(t *testing.T) {
 	waitUntil(t, a, tt, "stream ready", func() bool { return a.bili.player != nil && a.bili.player.pl.vp != nil })
 	a.orbit.theme = "light"
 	bp := a.bili.player
-	bp.paused = true
+	bp.paused, a.keepOverlay = true, true
 	bp.drawerOpen = true
 	tt.SetSize(1440, 900)
 
@@ -935,7 +935,7 @@ func TestBiliImmersiveMergesDanmakuIntoFloatingBar(t *testing.T) {
 
 	// 5. While playing, hovering or focusing the danmaku input pins the floating bar open;
 	// once blurred and pointer moves away/idles, the bar auto-hides completely.
-	bp.paused = false
+	bp.paused, a.keepOverlay = false, false
 	tt.Frame()
 	// Focus is on 弹幕输入框; move pointer out of the stage onto the right drawer and advance well past hide timeout.
 	tt.Move(1300, 300)
@@ -1040,7 +1040,7 @@ func TestBiliImmersiveCollapsedDrawerReopenAndNarrowFit(t *testing.T) {
 	}
 
 	// Measure inline danmaku shrinking and hiding across window widths without clipping essential controls.
-	bp.paused = true
+	bp.paused, a.keepOverlay = true, true
 	assertInsideStage := func(stageRight float32, labels ...string) {
 		t.Helper()
 		for _, label := range labels {

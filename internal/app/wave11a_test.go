@@ -117,6 +117,24 @@ func TestImmersiveKey2093(t *testing.T) {
 	tt.Frame()
 	want("let go of", false, false)
 
+	// Paused, it stays as it is, and the key still shows the controls.
+	a.paused = true
+	want("paused in it", false, false)
+	shot(t, tt, "immersive-paused.png")
+	tt.KeyDown(ui.KeyI)
+	tt.Frame()
+	want("paused, held in it", true, false)
+	tt.KeyUp(ui.KeyI)
+	tt.Frame()
+	want("paused, let go of", false, false)
+	tt.Key(0, ui.KeyI)
+	tt.Frame()
+	want("paused, pressed", true, true)
+	tt.Key(0, ui.KeyI)
+	tt.Frame()
+	want("paused, pressed again", false, false)
+	a.paused = false
+
 	// The bar's button, in 更多 at this width.
 	tt.Move(500, 320)
 	tt.Frame()

@@ -124,7 +124,7 @@ func TestControlsAutoHideAndHoverReveal(t *testing.T) {
 	tt.Frame()
 	assertHidden("pointer off stage", "第一条测试视频", false)
 
-	// Pausing pins HUD visible and restores cursor even after idling over the video.
+	// Pausing leaves 沉浸播放 as it is: the picture alone, until the pointer moves (#2093).
 	tt.Move(videoX, videoY)
 	settle(controlsHideAfter + 300*time.Millisecond)
 	assertHidden("idle before pause", "第一条测试视频", true)
@@ -132,7 +132,7 @@ func TestControlsAutoHideAndHoverReveal(t *testing.T) {
 	tt.Frame()
 	tt.Advance(250 * time.Millisecond)
 	tt.Frame()
-	assertVisible("paused", "第一条测试视频")
+	assertHidden("paused", "第一条测试视频", true)
 
 	// #544: in 沉浸播放, switching videos once idle does not wake the HUD.
 	a.paused = false

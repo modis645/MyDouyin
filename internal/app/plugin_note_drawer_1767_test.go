@@ -46,7 +46,7 @@ func TestVideoNoteDrawerToggle1767(t *testing.T) {
 		env.wait(t, at.name+": the note with its text", func() bool { return p.player != nil && tt.HasText("作者小红") })
 		press := func(chip string) {
 			t.Helper()
-			p.player.paused = true // keeps the bar up
+			a.keepOverlay = true // the bar stays
 			tt.Frame()
 			if !tt.HasText(chip) {
 				t.Fatalf("%s: no %s in %q", at.name, chip, tt.Texts())

@@ -20,7 +20,7 @@ func TestDyScaleMenuLiveVODAndAlbum(t *testing.T) {
 		p.list[0].v.Live = &dy.Live{RoomID: "room-455", Viewers: "1.2万"}
 		p.list[0].v.Qualities = []dy.Quality{{Name: "蓝光"}}
 		ready(t, p.list[0])
-		a := withRoots(&app{pages: []*page{p}, paused: true})
+		a := withRoots(&app{pages: []*page{p}, paused: true, keepOverlay: true})
 		tt := newTester(a)
 		tt.SetSize(1280, 820)
 		tt.Frame()
@@ -81,7 +81,7 @@ func TestDyScaleMenuLiveVODAndAlbum(t *testing.T) {
 		p := stub("推荐", 1)
 		p.list[0].v.Duration = 2 * time.Minute
 		ready(t, p.list[0])
-		a := withRoots(&app{pages: []*page{p}, paused: true})
+		a := withRoots(&app{pages: []*page{p}, paused: true, keepOverlay: true})
 		tt := newTester(a)
 		tt.SetSize(1280, 820)
 		tt.Frame()
@@ -117,7 +117,7 @@ func TestDyScaleMenuLiveVODAndAlbum(t *testing.T) {
 	t.Run("album", func(t *testing.T) {
 		p := stub("推荐", 1)
 		p.list[0].v.Album = &dy.PhotoAlbum{Photos: []dy.Photo{{URL: "https://example.com/1.jpg"}, {URL: "https://example.com/2.jpg"}}}
-		a := withRoots(&app{pages: []*page{p}, paused: true, scaleOpen: true})
+		a := withRoots(&app{pages: []*page{p}, paused: true, keepOverlay: true, scaleOpen: true})
 		tt := newTester(a)
 		tt.SetSize(1280, 820)
 		tt.Frame()
@@ -277,7 +277,7 @@ func TestDyScaleMenuMutualExclusionAndEscape(t *testing.T) {
 	p.list[0].v.Chapters = []dy.Chapter{{At: 0, Title: "开场"}, {At: time.Minute, Title: "正片"}}
 	ready(t, p.list[0])
 
-	a := withRoots(&app{pages: []*page{p}, paused: true})
+	a := withRoots(&app{pages: []*page{p}, paused: true, keepOverlay: true})
 	tt := newTester(a)
 	tt.SetSize(1400, 820)
 	tt.Frame()
@@ -396,7 +396,7 @@ func TestDyCtrlWheelAndPinchZoom(t *testing.T) {
 		s.v.Duration = time.Minute
 		ready(t, s)
 	}
-	a := withRoots(&app{pages: []*page{p}, paused: true})
+	a := withRoots(&app{pages: []*page{p}, paused: true, keepOverlay: true})
 	tt := newTester(a)
 	tt.SetSize(1280, 820)
 	tt.Frame()

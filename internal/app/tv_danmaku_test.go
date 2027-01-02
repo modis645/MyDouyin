@@ -98,7 +98,7 @@ func TestTVDanmakuPlayer(t *testing.T) {
 	tp := a.tv.player
 	_, _, _, fp := opened.last()
 	fp.setPos(2 * time.Second)
-	tp.paused = true
+	tp.paused, a.keepOverlay = true, true
 	click := func(s string) {
 		t.Helper()
 		if err := tt.Click(s); err != nil {

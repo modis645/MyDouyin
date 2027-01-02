@@ -3362,7 +3362,7 @@ func (a *app) pluginStage(c *ui.Context, p *pluginApp, pl *pluginPlayer, attachF
 		px, py, over := box.PointerPosition()
 		overBar := over && bounds.H > 0 && py >= bounds.H-96
 		overOverlay := over && !a.clear && pl.hud.overlayHovered
-		pinned := !a.clear && a.overlaysKept() || pl.paused || pl.dragging || pl.errMsg != "" || isAudioStage ||
+		pinned := a.controlsKept(a.clear, pl.paused) || pl.dragging || pl.errMsg != "" || isAudioStage ||
 			pl.skip.open || pl.lineOpen || pl.audioMenuOpen || pl.speedOpen || pl.volumeOpen || pl.subtitleOpen || pl.dmSettingsOpen || overBar || overOverlay
 		wantControls, hideIn := pl.hud.want(now, px, py, over, pinned)
 		a.clearStage = true
@@ -3395,7 +3395,7 @@ func (a *app) pluginStage(c *ui.Context, p *pluginApp, pl *pluginPlayer, attachF
 						}
 					})
 				}
-				if pl.paused && pl.pl.vp != nil && pl.errMsg == "" {
+				if wantControls && pl.paused && pl.pl.vp != nil && pl.errMsg == "" {
 					ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
 						ui.Icon(c, iconPlay).Size(60, 60).TextColor(white).Opacity(0.85)
 					})
