@@ -564,12 +564,18 @@ final class FeatureContractTests: XCTestCase {
         let store = AppStore(repository: MockMediaRepository.shared, defaults: defaults)
         store.attachCore(state: .stopped, client: client, repository: CoreMediaRepository(client: client))
         store.settings.readerFontSize = 24
+        store.settings.setAutoplaysNext(false, in: .bili)
+        store.settings.hidesLibraryTab = true
         store.toggleHongguoLayout()
         let data = try await store.exportBackup(.settings)
         store.settings.readerFontSize = 16
+        store.settings.autoplaySources = ["douyin": false]
+        store.settings.hidesLibraryTab = false
         store.toggleHongguoLayout()
         _ = try await store.importBackup(.settings, data: data)
         XCTAssertEqual(store.settings.readerFontSize, 24)
+        XCTAssertEqual(store.settings.autoplaySources, ["bili": false])
+        XCTAssertTrue(store.settings.hidesLibraryTab)
         XCTAssertTrue(store.hongguoCompactList)
         XCTAssertEqual(store.settings.appearance, .light)
     }

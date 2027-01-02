@@ -320,8 +320,6 @@ final class PlaybackEngineTests: XCTestCase {
         let tx0 = label.transform.tx
 
         XCTAssertEqual(label.layer.shadowOpacity, 0, "layer shadow must stay disabled to avoid offscreen GPU passes")
-        let attrText = try XCTUnwrap(label.attributedText)
-        XCTAssertNotNil(attrText.attribute(.shadow, at: 0, effectiveRange: nil) as? NSShadow)
         XCTAssertEqual(label.bounds.origin, .zero)
         XCTAssertGreaterThan(label.bounds.width, 0)
 

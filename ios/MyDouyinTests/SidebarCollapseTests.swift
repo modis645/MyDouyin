@@ -113,8 +113,8 @@ final class SidebarCollapseTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func makeShell(sizeClass: UIUserInterfaceSizeClass, defaults: UserDefaults, mode: ModeID = .douyin) -> MainShellController {
-        let store = AppStore(repository: MockMediaRepository.shared)
+    private func makeShell(sizeClass: UIUserInterfaceSizeClass, defaults: UserDefaults, mode: ModeID = .douyin, store shared: AppStore? = nil) -> MainShellController {
+        let store = shared ?? AppStore(repository: MockMediaRepository.shared)
         store.attachCore(state: .unavailable, client: nil, repository: nil)
         store.selectMode(mode)
         let shell = MainShellController(store: store, router: AppRouter(store: store), defaults: defaults)
@@ -300,6 +300,30 @@ final class SidebarCollapseTests: XCTestCase {
         }
         settle(shell)
         return (shell, store)
+    }
+
+    /// #2117: 片库 and 我的 leave the bar and the sidebar, and the one on screen leaves for 发现.
+    func testTabsTheSettingsHideLeaveTheBarAndTheSidebar() throws {
+        let (phone, store) = makeCompactPhoneShell()
+        phone.selectTab(.mine)
+        store.settings.hidesMineTab = true
+        store.settings.hidesLibraryTab = true
+        settle(phone)
+        let bar = try XCTUnwrap(compactTabBar(of: phone))
+        XCTAssertEqual(bar.items?.compactMap(\.title), ["发现", "搜索", "设置"])
+        XCTAssertEqual(bar.selectedItem?.title, "发现")
+        phone.selectTab(.library) // a mydouyin://library link
+        XCTAssertEqual(bar.selectedItem?.title, "发现")
+        phone.selectTab(.settings)
+        XCTAssertEqual(bar.selectedItem?.title, "设置")
+        let tablet = makeShell(sizeClass: .regular, defaults: makeDefaults(), mode: .renren, store: store)
+        let rows = tablet.view.shown(UIControl.self).filter { String(describing: type(of: $0)) == "SidebarRowButton" }
+        XCTAssertEqual(rows.count, 4, "发现, 搜索, 设置 and 展开平台面板")
+        store.settings.hidesMineTab = false
+        settle(phone)
+        XCTAssertEqual(bar.items?.compactMap(\.title), ["发现", "搜索", "我的", "设置"])
+        XCTAssertEqual(bar.selectedItem?.title, "设置", "the page on screen stays")
+        store.settings.hidesLibraryTab = false
     }
 
     private func compactTabBar(of shell: MainShellController) -> UITabBar? {

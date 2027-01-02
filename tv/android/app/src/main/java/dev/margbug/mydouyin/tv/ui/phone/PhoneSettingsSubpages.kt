@@ -1,11 +1,13 @@
 package dev.margbug.mydouyin.tv.ui.phone
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -43,18 +45,19 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -62,10 +65,13 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.margbug.mydouyin.tv.R
+import dev.margbug.mydouyin.tv.core.DanmakuStroke
 import dev.margbug.mydouyin.tv.core.Mode
 import dev.margbug.mydouyin.tv.core.ModeInfo
 import dev.margbug.mydouyin.tv.core.TapToPause
@@ -79,6 +85,7 @@ import dev.margbug.mydouyin.tv.player.SponsorPolicy
 import dev.margbug.mydouyin.tv.player.mobileDataQualityLabel
 import dev.margbug.mydouyin.tv.player.PlaybackController
 import dev.margbug.mydouyin.tv.player.danmakuLinesLabel
+import dev.margbug.mydouyin.tv.player.drawDanmaku
 import dev.margbug.mydouyin.tv.player.sponsorPolicy
 import dev.margbug.mydouyin.tv.ui.AppIcon
 import dev.margbug.mydouyin.tv.ui.AppIconTile
@@ -108,6 +115,7 @@ import dev.margbug.mydouyin.tv.ui.designsystem.PhoneSwitch
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneText
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneTypography
 import dev.margbug.mydouyin.tv.ui.fittingUiScale
+import dev.margbug.mydouyin.tv.ui.hasAutoplay
 import dev.margbug.mydouyin.tv.ui.nextBiliAudioTier
 import dev.margbug.mydouyin.tv.ui.nextYouTubeQuality
 import dev.margbug.mydouyin.tv.ui.platformSettingsVisibility
@@ -141,6 +149,7 @@ internal enum class SettingsSubpage(val title: String) {
     GESTURES("四象限自定义手势"),
     LOCKS("平台密码锁"),
     INCOGNITO("按平台设置无痕模式"),
+    AUTOPLAY("自动连播"),
     SAVE_NAMING("保存文件命名"),
 }
 
@@ -380,6 +389,14 @@ internal fun danmakuPositionPicker(vm: AppViewModel): SettingsPicker = SettingsP
     options = listOf(false, true).map { PickerOption(it.toString(), danmakuPositionLabel(it)) },
     selected = vm.settings.danmakuBehindHeader.toString(),
     onSelect = { key -> vm.updateSettings { it.copy(danmakuBehindHeader = key.toBoolean()) } },
+)
+
+internal fun danmakuStrokePicker(vm: AppViewModel): SettingsPicker = SettingsPicker(
+    title = "弹幕描边",
+    message = "文字四周的黑边，亮画面上看得更清楚；「不透明度」调低时描边和文字一起变淡",
+    options = DanmakuStroke.entries.map { PickerOption(it.name, it.label) },
+    selected = vm.settings.danmakuStroke.name,
+    onSelect = { key -> vm.updateSettings { it.copy(danmakuStroke = DanmakuStroke.valueOf(key)) } },
 )
 
 internal fun danmakuLinesPicker(vm: AppViewModel): SettingsPicker = SettingsPicker(
@@ -735,6 +752,8 @@ internal fun PhoneDanmakuSettingsPage(vm: AppViewModel, onBack: () -> Unit, open
                 SettingsSliderRow("弹幕字号", formatPct(s.danmakuFontScale), s.danmakuFontScale, 0.8f, 1.4f, s.danmakuEnabled) { v -> set { it.copy(danmakuFontScale = v) } }
                 SettingsSliderRow("不透明度", formatPct(s.danmakuOpacity), s.danmakuOpacity, 0.5f, 1f, s.danmakuEnabled) { v -> set { it.copy(danmakuOpacity = v) } }
                 PhoneHairlineDivider()
+                SettingsValueRow(PhoneIcons.Sliders, "描边", s.danmakuStroke.label) { openPicker(danmakuStrokePicker(vm)) }
+                PhoneHairlineDivider()
                 SettingsValueRow(PhoneIcons.Maximize, "显示区域", danmakuAreaLabel(s.danmakuArea)) { openPicker(danmakuAreaPicker(vm)) }
                 PhoneHairlineDivider()
                 SettingsValueRow(PhoneIcons.ChevronUp, "弹幕位置", danmakuPositionLabel(s.danmakuBehindHeader)) { openPicker(danmakuPositionPicker(vm)) }
@@ -912,7 +931,9 @@ internal fun PhonePlatformManagementPage(vm: AppViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun PlatformToggleRow(mode: Mode, info: ModeInfo, visible: Boolean, apiBaseUrl: String?, onToggle: () -> Unit) {
+private fun PlatformToggleRow(
+    mode: Mode, info: ModeInfo, visible: Boolean, apiBaseUrl: String?, subtitle: String = modeTagline(mode, info), onToggle: () -> Unit,
+) {
     val tokens = MyDouyinColors.current
     Row(
         Modifier
@@ -931,7 +952,7 @@ private fun PlatformToggleRow(mode: Mode, info: ModeInfo, visible: Boolean, apiB
                     info.isPlugin -> TagPill("插件", Color(0xFF8B5CF6))
                 }
             }
-            PhoneText(modeTagline(mode, info), style = PhoneTypography.meta, color = tokens.textSecondary, maxLines = 2)
+            PhoneText(subtitle, style = PhoneTypography.meta, color = tokens.textSecondary, maxLines = 2)
         }
         PhoneSwitch(checked = visible, onCheckedChange = { onToggle() })
     }
@@ -968,6 +989,54 @@ internal fun PhoneIncognitoSourcesPage(vm: AppViewModel, onBack: () -> Unit) {
                         ) { on -> vm.updateSettings { it.withIncognito(m, on) } }
                     }
                 }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ 自动连播
+
+private fun autoplayHint(mode: Mode): String = when {
+    mode == Mode.HONGGUO -> "短剧播完接着播下一集"
+    mode == Mode.BILI || mode == Mode.YOUTUBE -> "播完接着播下一集或列表里的下一个视频"
+    mode == Mode.FANQIE || mode == Mode.XIMALAYA -> "听书播完接着播下一章"
+    mode.vertical -> "短视频播完自动划到下一条"
+    else -> "播完接着播下一个"
+}
+
+private fun autoplayModes(vm: AppViewModel): List<Mode> = ModeGroup.allModes(vm.modes).filter { vm.modeInfo(it).hasAutoplay }
+
+internal fun autoplaySummary(vm: AppViewModel): String {
+    val modes = autoplayModes(vm)
+    return "${modes.count(vm::autoplaysNext)}/${modes.size} 已开启"
+}
+
+/** 自动连播 for each platform that plays one thing after another, plugins among them (#2122). */
+@Composable
+internal fun PhoneAutoplayPage(vm: AppViewModel, onBack: () -> Unit) {
+    val playing = autoplayModes(vm)
+    SubpageScaffold(SettingsSubpage.AUTOPLAY.title, onBack) {
+        item(key = "hint") { SectionFooter("每个平台各管各的，与播放页菜单里的「自动连播」是同一个开关。") }
+        ModeGroup.entries.forEach { group ->
+            val modes = group.modes(vm.modes).filter { it in playing }
+            if (modes.isEmpty()) return@forEach
+            item(key = "group-${group.groupId}") {
+                PhoneSectionGroup(title = group.title) {
+                    modes.forEachIndexed { i, m ->
+                        if (i > 0) PhoneHairlineDivider(Modifier.padding(start = 58.dp))
+                        val on = vm.autoplaysNext(m)
+                        PlatformToggleRow(m, vm.modeInfo(m), on, vm.client?.endpoint?.apiBaseUrl, autoplayHint(m)) { vm.updateAutoplaysNext(m, !on) }
+                    }
+                }
+            }
+        }
+        item(key = "order") {
+            PhoneSectionGroup(title = "顺序") {
+                SettingsSwitchRow(
+                    PhoneIcons.Refresh, "随机连播", vm.settings.autoNextShuffle,
+                    enabled = vm.autoplaysNext(Mode.BILI) || vm.autoplaysNext(Mode.YOUTUBE),
+                    subtitle = "B 站和 YouTube 从列表里随机挑下一个，关闭则按顺序",
+                ) { on -> vm.updateSettings { it.copy(autoNextShuffle = on) } }
             }
         }
     }
@@ -1475,7 +1544,22 @@ private val SAMPLE_DANMAKU_LINES = listOf(
     SampleDanmakuLine("已一键三连，下期继续！", TextAlign.End, Color.White),
 )
 
-/** A dark cinema stage that follows danmaku size, opacity, density and area and the subtitle settings live. */
+@Composable
+private fun SampleDanmaku(line: SampleDanmakuLine, fontSize: TextUnit, stroke: DanmakuStroke) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth().semantics { contentDescription = line.text }) {
+        val layout = measurer.measure(
+            line.text, TextStyle(fontSize = fontSize, fontWeight = FontWeight.Medium, textAlign = line.alignment), TextOverflow.Ellipsis,
+            maxLines = 1, constraints = Constraints.fixedWidth(constraints.maxWidth),
+        )
+        Canvas(Modifier.fillMaxWidth().height(with(LocalDensity.current) { layout.size.height.toDp() })) { drawDanmaku(layout, line.color, stroke) }
+    }
+}
+
+/**
+ * A cinema stage that follows danmaku size, 描边, opacity, density and area and the subtitle settings live. Its left is as
+ * bright as its right is dark, for what 描边 does shows on a bright picture.
+ */
 @Composable
 private fun DanmakuCinemaPreview(settings: TvSettings, height: Dp = 164.dp) {
     val areaFraction = settings.danmakuArea.coerceIn(0.25f, 1f)
@@ -1492,31 +1576,23 @@ private fun DanmakuCinemaPreview(settings: TvSettings, height: Dp = 164.dp) {
     val danmakuFontSp = (11.5f * settings.danmakuFontScale.coerceIn(0.8f, 1.4f)).sp
     val enSubtitleSp = (10f * settings.subtitleFontScale.coerceIn(0.8f, 1.5f)).sp
     val zhSubtitleSp = (12f * settings.subtitleFontScale.coerceIn(0.8f, 1.5f)).sp
-    val danmakuShadow = remember { Shadow(color = Color.Black.copy(alpha = 0.88f), offset = Offset(0f, 1f), blurRadius = 2.5f) }
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
             .clip(RoundedCornerShape(MyDouyinRadius.card))
-            .background(Brush.linearGradient(listOf(CinemaColors.panel, Color(0xFF131A2A), CinemaColors.panel)))
+            .background(Brush.horizontalGradient(listOf(Color(0xFFE6EBF5), Color(0xFF8A94AD), Color(0xFF131A2A), CinemaColors.panel)))
             .border(1.dp, CinemaColors.hairline, RoundedCornerShape(MyDouyinRadius.card))
             .clipToBounds(),
     ) {
         if (settings.danmakuEnabled) {
             Box(Modifier.fillMaxWidth().fillMaxHeight(areaFraction).background(Color.White.copy(alpha = 0.04f)).clipToBounds()) {
-                Column(Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(lineSpacing)) {
-                    SAMPLE_DANMAKU_LINES.take(visibleCount).forEach { sample ->
-                        PhoneText(
-                            sample.text,
-                            style = TextStyle(fontSize = danmakuFontSp, fontWeight = FontWeight.Medium, shadow = danmakuShadow),
-                            color = sample.color.copy(alpha = opacity),
-                            textAlign = sample.alignment,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                Column(
+                    Modifier.fillMaxSize().graphicsLayer { alpha = opacity }.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(lineSpacing),
+                ) {
+                    SAMPLE_DANMAKU_LINES.take(visibleCount).forEach { SampleDanmaku(it, danmakuFontSp, settings.danmakuStroke) }
                 }
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.16f)))
             }

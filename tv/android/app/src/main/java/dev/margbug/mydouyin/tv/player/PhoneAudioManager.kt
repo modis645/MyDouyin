@@ -72,7 +72,7 @@ internal class PhoneAudioManager(
     /** Resolves a track; the session returned is the lane's to close. */
     private val resolve: suspend (PlayRequest) -> PlaySession,
     /** Whether an album moves on to the next episode by itself (feeds always do). */
-    private val autoplayNext: () -> Boolean = { true },
+    private val autoplaysNext: (Mode) -> Boolean = { true },
     /** True when the sleep timer wants playback to stop at this track's end. */
     private val stopAtTrackEnd: () -> Boolean = { false },
     private val onStartedPlaying: () -> Unit = {},
@@ -281,7 +281,7 @@ internal class PhoneAudioManager(
     private fun trackEnded() {
         reportProgress(finished = true, flush = true)
         val q = queue ?: return
-        val moveOn = q.kind == AudioLaneKind.FEED || autoplayNext()
+        val moveOn = q.kind == AudioLaneKind.FEED || autoplaysNext(q.current.request.source)
         val next = q.step(1)
         if (stopAtTrackEnd() || !moveOn || next == null) {
             player?.playWhenReady = false

@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import dev.margbug.mydouyin.tv.core.Mode
+import dev.margbug.mydouyin.tv.ui.phone.ShellTab
 import dev.margbug.mydouyin.tv.ui.theme.AppThemeMode
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -59,15 +60,21 @@ class AndroidBackup758Test {
             compose.runMain { activity.receiveResult(picker, Activity.RESULT_OK, Intent().setData(uri)) }
         }
         vm.readerPrefs.edit().putLong("audioToneId", 80L).putFloat("audioSpeed", 2f).putString("anchor_1", "private").apply()
+        compose.runMain { vm.updateAutoplaysNext(Mode.BILI, false); vm.updateShellTabHidden(ShellTab.LIBRARY, true) }
         select("导出设置", Intent.ACTION_CREATE_DOCUMENT)
         core.await { out.toString().contains("audioToneId") }
         assertEquals(false, out.toString().contains("private"))
+        compose.runMain { vm.updateAutoplaysNext(Mode.BILI, true); vm.updateShellTabHidden(ShellTab.LIBRARY, false) }
         vm.readerPrefs.edit().remove("audioToneId").remove("audioSpeed").apply()
         resolver.registerInputStream(uri, ByteArrayInputStream(out.toByteArray()))
         select("导入设置", Intent.ACTION_OPEN_DOCUMENT)
         core.await { vm.themeMode == AppThemeMode.DARK && vm.settings.defaultSpeed.toDouble() == 1.5 }
         assertEquals(80L, vm.readerPrefs.getLong("audioToneId", 0))
         assertEquals(2f, vm.readerPrefs.getFloat("audioSpeed", 0f))
+        val reopened = core.readyVm(Mode.BILI)
+        compose.runMain { reopened.setTouchRouting(true) }
+        assertEquals(false, reopened.autoplaysNext(Mode.BILI))
+        assertEquals(setOf(ShellTab.LIBRARY), reopened.hiddenShellTabs)
         // Scroll past the actions so the floating bottom bar doesn't cover the tap target.
         compose.onNodeWithText("恢复账号与影视源").performScrollTo()
         compose.onNodeWithText("只上传设置").assertIsDisplayed().performClick()

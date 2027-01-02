@@ -58,6 +58,15 @@ struct ModeID: RawRepresentable, Hashable, Sendable, Codable, WireDefaultable, E
     var isReaderMode: Bool { content == .reader }
     var isAudioMode: Bool { content == .audio }
     var isComicMode: Bool { content == .comic }
+    /// Whether 自动连播 has anything to go on to here (#2122): built in or a plugin, it plays videos or audio one after
+    /// another. Live rooms do not end, and comics, Q&A and books without a voice are read.
+    var hasAutoplay: Bool {
+        switch content {
+        case .shortVideo, .drama, .video, .audio: return self != .live
+        case .reader: return self == .fanqie || capabilities.contains(.audio)
+        case .comic, .feed: return false
+        }
+    }
     var supportsComicSources: Bool { capabilities.contains(.comicSources) }
     var supportsPluginSettings: Bool { capabilities.contains(.settings) }
     /// Whether its notes, comments and 发现 cards have sizes of their own, kept by the app (#1450).

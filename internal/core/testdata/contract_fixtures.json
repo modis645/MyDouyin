@@ -1935,6 +1935,7 @@
     "danmakuOpacity": 0.85,
     "danmakuArea": 0.35,
     "danmakuLines": 0,
+    "danmakuStroke": "thin",
     "danmakuBlock": [
       "剧透"
     ],

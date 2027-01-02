@@ -273,7 +273,25 @@ final class MainShellController: UIViewController {
         )
     }
 
-    func selectTab(_ tab: AppTab, triggerReselectAction: Bool = true) {
+    /// The tabs not taken out of the bar and the sidebar (#2117).
+    private var visibleTabs: [AppTab] { AppTab.allCases.filter { !store.settings.hides($0) } }
+
+    /// Shows the tabs the settings leave in, and 发现 where the one on screen went.
+    private func applyVisibleTabs() {
+        if store.settings.hides(selectedTab) { selectTab(.discover, triggerReselectAction: false) }
+        let tabs = visibleTabs
+        for (tab, row) in sidebarTabButtons { row.isHidden = !tabs.contains(tab) }
+        unifiedBottomDock.showTabs(tabs)
+        let shown = tabs.map { navControllers[$0.rawValue] }
+        if isRegularLayout == false, compactTabBarController.viewControllers != shown {
+            compactTabBarController.viewControllers = shown
+            compactTabBarController.selectedViewController = navControllers[selectedTab.rawValue]
+        }
+    }
+
+    /// A tab taken out of the bar, as a link to 片库 may name, is 发现.
+    func selectTab(_ wanted: AppTab, triggerReselectAction: Bool = true) {
+        let tab = store.settings.hides(wanted) ? .discover : wanted
         if selectedTab == tab {
             let wasAtRoot = activeNavigationController.viewControllers.count <= 1
             activeNavigationController.popToRootViewController(animated: true)
@@ -296,7 +314,7 @@ final class MainShellController: UIViewController {
             mountRegularNav(navControllers[tab.rawValue])
             refreshSidebarSelections()
         } else {
-            compactTabBarController.selectedIndex = tab.rawValue
+            compactTabBarController.selectedViewController = navControllers[tab.rawValue]
         }
         if tab == .discover {
             discoverBrowseController?.syncWithStoreIfNeeded()
@@ -1100,6 +1118,7 @@ final class MainShellController: UIViewController {
             mountCompactTabBar()
             updateMiniBarConstraints(regular: false)
         }
+        applyVisibleTabs()
         applySidebarState(animated: false)
         applyImmersiveChromeStyle(force: true)
         syncAudioBar(animated: false)
@@ -1107,8 +1126,8 @@ final class MainShellController: UIViewController {
     }
 
     private func mountCompactTabBar() {
-        compactTabBarController.viewControllers = navControllers
-        compactTabBarController.selectedIndex = selectedTab.rawValue
+        compactTabBarController.viewControllers = visibleTabs.map { navControllers[$0.rawValue] }
+        compactTabBarController.selectedViewController = navControllers[selectedTab.rawValue]
 
         if compactTabBarController.parent !== self {
             addChild(compactTabBarController)
@@ -1189,6 +1208,7 @@ final class MainShellController: UIViewController {
 
     @objc private func handleSettingsDidChange() {
         rebuildSidebarModeRows()
+        applyVisibleTabs()
         syncAccentColors()
     }
 
@@ -1262,7 +1282,7 @@ final class MainShellController: UIViewController {
         guard !tabBar.isHidden, tabBar.alpha > 0.1 else { return }
         let width = max(tabBar.bounds.width, 1)
         let location = gesture.location(in: tabBar)
-        let tabCount = CGFloat(AppTab.allCases.count)
+        let tabCount = CGFloat(visibleTabs.count)
         guard location.x >= 0, location.x <= width / tabCount else { return }
         presentModeDeckFromHold()
     }

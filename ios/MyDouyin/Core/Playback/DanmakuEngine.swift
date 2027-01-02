@@ -270,6 +270,93 @@ struct DanmakuClockSmoother: Sendable {
     }
 }
 
+/// 描边: what keeps danmaku legible over a bright picture (#2115), the desktop's choices under its names and as Android
+/// draws them.
+enum DanmakuStroke: String, CaseIterable, Sendable {
+    case thick, thin, shadow, none
+
+    var label: String {
+        switch self {
+        case .thick: return "重墨"
+        case .thin: return "描边"
+        case .shadow: return "45°投影"
+        case .none: return "无"
+        }
+    }
+
+    /// The outline at each side of a glyph in points, and how black it is.
+    private var outline: (width: CGFloat, alpha: CGFloat) {
+        switch self {
+        case .thick: return (1, 0.92)
+        case .thin: return (0.85, 0.88)
+        case .shadow: return (0.7, 0.78)
+        case .none: return (0, 0)
+        }
+    }
+
+    private var shadow: NSShadow? {
+        func make(_ offset: CGSize, _ blur: CGFloat, _ alpha: CGFloat) -> NSShadow {
+            let shadow = NSShadow()
+            shadow.shadowColor = UIColor.black.withAlphaComponent(alpha)
+            shadow.shadowBlurRadius = blur
+            shadow.shadowOffset = offset
+            return shadow
+        }
+        switch self {
+        case .thick: return make(CGSize(width: 0, height: 1), 1.5, 0.5)
+        case .shadow: return make(CGSize(width: 1.2, height: 1.4), 1.8, 0.75)
+        case .thin, .none: return nil
+        }
+    }
+
+    /// What goes under a text of `font`; `strokeWidth` is a percentage of its size, half of it at each side.
+    fileprivate func attributes(font: UIFont) -> [NSAttributedString.Key: Any]? {
+        guard self != .none else { return nil }
+        var under: [NSAttributedString.Key: Any] = [
+            .strokeColor: UIColor.black.withAlphaComponent(outline.alpha),
+            .strokeWidth: outline.width * 2 / font.pointSize * 100,
+        ]
+        under[.shadow] = shadow
+        return under
+    }
+}
+
+/// One danmaku: its outline, then the text over it, both at full opacity. 不透明度 belongs to the view they are in, so a
+/// see-through text never shows its own black edge through itself.
+final class DanmakuLabel: UILabel {
+    /// Room for the outline and shadow around the text.
+    private static let margin: CGFloat = 3
+    private var under: NSAttributedString?
+
+    func show(_ text: String, color: UIColor, font: UIFont, stroke: DanmakuStroke, alignment: NSTextAlignment = .center) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = alignment
+        paragraph.lineBreakMode = .byTruncatingTail
+        let base: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: paragraph]
+        under = stroke.attributes(font: font).map { NSAttributedString(string: text, attributes: base.merging($0) { $1 }) }
+        attributedText = NSAttributedString(string: text, attributes: base.merging([.foregroundColor: color]) { $1 })
+        setNeedsDisplay()
+    }
+
+    override var intrinsicContentSize: CGSize { padded(super.intrinsicContentSize) }
+
+    override func sizeThatFits(_ size: CGSize) -> CGSize { padded(super.sizeThatFits(size)) }
+
+    private func padded(_ size: CGSize) -> CGSize {
+        CGSize(width: ceil(size.width) + 2 * Self.margin, height: ceil(size.height) + 2 * Self.margin)
+    }
+
+    override func drawText(in rect: CGRect) {
+        UIGraphicsGetCurrentContext()?.setLineJoin(.round)
+        for text in [under, attributedText] {
+            text?.draw(
+                with: rect.insetBy(dx: Self.margin, dy: Self.margin),
+                options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil
+            )
+        }
+    }
+}
+
 /// Draws the scheduler's bullets with a reused `UILabel` pool. Positions follow the media clock
 /// up to 60 times a second, so pausing freezes the danmaku and seeking reschedules them. With nothing to move the
 /// display link stops until `wake()`.
@@ -299,6 +386,13 @@ final class DanmakuOverlayView: UIView {
             setNeedsLayout()
         }
     }
+    var stroke: DanmakuStroke = .thick {
+        didSet {
+            guard stroke != oldValue else { return }
+            removeAllBullets()
+            wake()
+        }
+    }
     override var isHidden: Bool {
         didSet {
             wake()
@@ -308,18 +402,11 @@ final class DanmakuOverlayView: UIView {
 
     var scheduler = DanmakuScheduler()
     private var clockSmoother = DanmakuClockSmoother()
-    private var labels: [Int: UILabel] = [:]
-    private var pool: [UILabel] = []
+    private var labels: [Int: DanmakuLabel] = [:]
+    private var pool: [DanmakuLabel] = []
     private var displayLink: CADisplayLink?
     private let laneHeight: CGFloat = 26
     private var bulletFont: UIFont = .systemFont(ofSize: 15, weight: .semibold)
-    private let textShadow: NSShadow = {
-        let shadow = NSShadow()
-        shadow.shadowColor = UIColor.black.withAlphaComponent(0.9)
-        shadow.shadowBlurRadius = 1.8
-        shadow.shadowOffset = CGSize(width: 0, height: 1)
-        return shadow
-    }()
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -409,11 +496,9 @@ final class DanmakuOverlayView: UIView {
         wake()
     }
 
-    private func makeLabel(for bullet: DanmakuBullet) -> UILabel {
-        let label = pool.popLast() ?? UILabel()
+    private func makeLabel(for bullet: DanmakuBullet) -> DanmakuLabel {
+        let label = pool.popLast() ?? DanmakuLabel()
         label.transform = .identity
-        label.textAlignment = .center
-        label.layer.shadowOpacity = 0
         let rgb = bullet.colorRGB
         let color = UIColor(
             red: CGFloat((rgb >> 16) & 0xFF) / 255,
@@ -421,18 +506,10 @@ final class DanmakuOverlayView: UIView {
             blue: CGFloat(rgb & 0xFF) / 255,
             alpha: 1
         )
-        label.attributedText = NSAttributedString(
-            string: bullet.text,
-            attributes: [
-                .font: bulletFont,
-                .foregroundColor: color,
-                .shadow: textShadow,
-            ]
-        )
-        let fitted = label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
+        label.show(bullet.text, color: color, font: bulletFont, stroke: stroke)
         label.frame = CGRect(
             origin: .zero,
-            size: CGSize(width: ceil(fitted.width) + 4, height: ceil(fitted.height) + 4)
+            size: label.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
         )
         addSubview(label)
         labels[bullet.id] = label
@@ -452,7 +529,7 @@ final class DanmakuOverlayView: UIView {
         }
     }
 
-    private func recycle(_ label: UILabel) {
+    private func recycle(_ label: DanmakuLabel) {
         label.removeFromSuperview()
         label.transform = .identity
         label.attributedText = nil
@@ -561,11 +638,12 @@ final class DanmakuEngine {
         overlay.resetClock()
     }
 
-    /// Re-reads enabled, density, size, opacity and area from the settings.
+    /// Re-reads enabled, density, size, 描边, opacity and area from the settings.
     func applySettings() {
         let settings = store.settings
         overlay.isHidden = !settings.danmakuEnabled
         overlay.alpha = CGFloat(settings.danmakuOpacity)
+        overlay.stroke = settings.danmakuStroke
         overlay.fontScale = CGFloat(max(0.5, settings.danmakuFontScale))
         overlay.scheduler.density = Double(max(0.05, settings.danmakuDensity))
         if !settings.danmakuEnabled {

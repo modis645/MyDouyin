@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.Configuration
-import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.OptIn
@@ -129,6 +128,7 @@ import dev.margbug.mydouyin.tv.image.savedPost
 import dev.margbug.mydouyin.tv.LocalPipController
 import dev.margbug.mydouyin.tv.core.CoreClient
 import dev.margbug.mydouyin.tv.core.DanmakuItem
+import dev.margbug.mydouyin.tv.core.DanmakuStroke
 import dev.margbug.mydouyin.tv.core.Detail
 import dev.margbug.mydouyin.tv.core.DownloadRequest
 import dev.margbug.mydouyin.tv.core.LiveGuest
@@ -372,10 +372,11 @@ fun PhoneLongPlayerScreen(vm: AppViewModel, state: RemoteState.LongPlayer) {
             }
         }
     }
-    DisposableEffect(activity) {
+    val meters = rememberStageMeters(pb)
+    DisposableEffect(meters) {
         onDispose {
             fills.value = false
-            activity?.setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+            meters.restoreBrightness()
         }
     }
 
@@ -645,10 +646,12 @@ fun PhoneLongPlayerScreen(vm: AppViewModel, state: RemoteState.LongPlayer) {
                             primarySp = 13f, secondarySp = 11f, pillBackdrop = true,
                         )
                     }
+                    PictureDimmer(meters)
                     if (showLiveInfo && session?.isLive == true) PhoneLiveInfoOverlay(pb, session)
                     if (session != null && !lock.locked) {
                         StageGestureLayer(
                             pb = pb,
+                            meters = meters,
                             live = state.live && !pb.rewinds,
                             fullscreen = fullscreen,
                             swipes = vm.phoneOverlay.landscapeSwipes,
@@ -966,6 +969,7 @@ private fun ScrubPill(s: ScrubState, live: Boolean, preview: SeekPreview?, frame
 @Composable
 private fun BoxScope.StageGestureLayer(
     pb: PlaybackController,
+    meters: StageMeters,
     live: Boolean,
     fullscreen: Boolean,
     swipes: LandscapeSwipes,
@@ -988,7 +992,6 @@ private fun BoxScope.StageGestureLayer(
     val isFullscreen by rememberUpdatedState(fullscreen)
     val landscapeSwipes by rememberUpdatedState(swipes)
     var ripple by remember { mutableStateOf<Pair<Int, Int>?>(null) } // (delta, serial)
-    val meters = rememberStageMeters(pb)
     val sessionId = pb.session?.sessionId
     Box(
         Modifier.matchParentSize().pointerInput(sessionId, live) {
@@ -1865,6 +1868,14 @@ internal fun DanmakuSection(vm: AppViewModel, underTabs: Boolean = false) {
     row("显示区域", listOf(0.25f to "1/4", 0.35f to "1/3", 0.5f to "半屏", 0.75f to "3/4", 1f to "全屏"), settings.danmakuArea) { a -> vm.updateSettings { it.copy(danmakuArea = a) } }
     row("字号", listOf(0.8f to "小", 1f to "标准", 1.2f to "大"), settings.danmakuFontScale) { f -> vm.updateSettings { it.copy(danmakuFontScale = f) } }
     row("不透明度", listOf(0.5f to "50%", 0.85f to "85%", 1f to "100%"), settings.danmakuOpacity) { o -> vm.updateSettings { it.copy(danmakuOpacity = o) } }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        PhoneText("描边", style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            DanmakuStroke.entries.forEach { stroke ->
+                PhoneChip(stroke.label, settings.danmakuStroke == stroke, { vm.updateSettings { it.copy(danmakuStroke = stroke) } })
+            }
+        }
+    }
     if (underTabs) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         PhoneText("弹幕位置", style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

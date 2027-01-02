@@ -462,7 +462,7 @@ final class AudioPlaybackManager: AudioPlaybackControlling, NowPlayingSource {
         let next = currentIndex + 1
         if sleepDeadline.map({ Date() >= $0 }) ?? false {
             sleepFired()
-        } else if store.settings.autoplayNext, playlist.indices.contains(next) {
+        } else if card.map({ store.settings.autoplaysNext(in: $0.source) }) ?? false, playlist.indices.contains(next) {
             play(index: next)
         } else {
             isPlaying = false

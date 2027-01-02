@@ -28,6 +28,7 @@ final class DanmakuSubtitleSettingsViewController: UIViewController {
         case density
         case fontScale
         case opacity
+        case stroke
         case area
         case position
     }
@@ -148,6 +149,22 @@ final class DanmakuSubtitleSettingsViewController: UIViewController {
         present(sheet, from: indexPath)
     }
 
+    /// 描边 (#2115).
+    private func presentStrokePicker(from indexPath: IndexPath) {
+        let sheet = UIAlertController(
+            title: "弹幕描边",
+            message: "文字四周的黑边，亮画面上看得更清楚；「不透明度」调低时描边和文字一起变淡",
+            preferredStyle: .actionSheet
+        )
+        for stroke in DanmakuStroke.allCases {
+            let title = store.settings.danmakuStroke == stroke ? "\(stroke.label) ✓" : stroke.label
+            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
+                self?.store.settings.danmakuStroke = stroke
+            })
+        }
+        present(sheet, from: indexPath)
+    }
+
     private static func positionLabel(behindHeader: Bool) -> String { behindHeader ? "顶部" : "顶栏下方" }
 
     /// 弹幕位置 (#1639).
@@ -226,6 +243,7 @@ extension DanmakuSubtitleSettingsViewController: UITableViewDataSource, UITableV
                         IndexPath(row: DanmakuRow.density.rawValue, section: Section.danmaku.rawValue),
                         IndexPath(row: DanmakuRow.fontScale.rawValue, section: Section.danmaku.rawValue),
                         IndexPath(row: DanmakuRow.opacity.rawValue, section: Section.danmaku.rawValue),
+                        IndexPath(row: DanmakuRow.stroke.rawValue, section: Section.danmaku.rawValue),
                         IndexPath(row: DanmakuRow.area.rawValue, section: Section.danmaku.rawValue),
                         IndexPath(row: DanmakuRow.position.rawValue, section: Section.danmaku.rawValue),
                     ]
@@ -288,6 +306,18 @@ extension DanmakuSubtitleSettingsViewController: UITableViewDataSource, UITableV
                     self.store.settings.danmakuOpacity = val
                     self.isUpdatingSlider = false
                 }
+                return cell
+
+            case .stroke:
+                let cell = tableView.dequeueReusableCell(withIdentifier: SettingsValueCell.reuseId, for: indexPath) as! SettingsValueCell
+                cell.configure(
+                    symbol: "character",
+                    badgeColor: SettingsPalette.graphite,
+                    title: "描边",
+                    value: s.danmakuStroke.label,
+                    showsDisclosure: true,
+                    isDimmed: !s.danmakuEnabled
+                )
                 return cell
 
             case .area:
@@ -383,6 +413,7 @@ extension DanmakuSubtitleSettingsViewController: UITableViewDataSource, UITableV
         tableView.deselectRow(at: indexPath, animated: true)
         guard indexPath.section == Section.danmaku.rawValue, store.settings.danmakuEnabled else { return }
         switch DanmakuRow(rawValue: indexPath.row) {
+        case .stroke: presentStrokePicker(from: indexPath)
         case .area: presentAreaPicker(from: indexPath)
         case .position: presentPositionPicker(from: indexPath)
         default: break
@@ -390,14 +421,15 @@ extension DanmakuSubtitleSettingsViewController: UITableViewDataSource, UITableV
     }
 }
 
-/// Live dark cinema stage preview reflecting danmaku density/size/opacity/area and bilingual subtitle settings.
+/// Live cinema stage preview reflecting danmaku density/size/描边/opacity/area and bilingual subtitle settings. Its left is
+/// as bright as its right is dark, for what 描边 does shows on a bright picture.
 @MainActor
 private final class DanmakuCinemaPreviewView: UIView {
     private let backdropLayer = CAGradientLayer()
     private let areaGuideView = UIView()
     private let areaBadge = PillBadgeView()
     private let danmakuStack = UIStackView()
-    private var danmakuRows: [UILabel] = []
+    private var danmakuRows: [DanmakuLabel] = []
 
     private let subtitleContainer = UIView()
     private let enSubtitleLabel = UILabel()
@@ -421,12 +453,13 @@ private final class DanmakuCinemaPreviewView: UIView {
         layer.borderWidth = 1.0 / UIScreen.main.scale
 
         backdropLayer.colors = [
-            UIColor(hex: 0x0B0F1A).cgColor,
+            UIColor(hex: 0xE6EBF5).cgColor,
+            UIColor(hex: 0x8A94AD).cgColor,
             UIColor(hex: 0x131B2E).cgColor,
             UIColor(hex: 0x06070B).cgColor,
         ]
-        backdropLayer.startPoint = CGPoint(x: 0.1, y: 0.0)
-        backdropLayer.endPoint = CGPoint(x: 0.9, y: 1.0)
+        backdropLayer.startPoint = CGPoint(x: 0.0, y: 0.5)
+        backdropLayer.endPoint = CGPoint(x: 1.0, y: 0.5)
         layer.addSublayer(backdropLayer)
 
         areaGuideView.backgroundColor = UIColor(white: 1.0, alpha: 0.04)
@@ -440,19 +473,12 @@ private final class DanmakuCinemaPreviewView: UIView {
 
         danmakuStack.axis = .vertical
         danmakuStack.distribution = .equalSpacing
-        danmakuStack.spacing = 4
+        danmakuStack.spacing = 0
         danmakuStack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(danmakuStack)
 
-        for item in sampleDanmaku {
-            let label = UILabel()
-            label.text = item.text
-            label.textAlignment = item.alignment
-            label.textColor = item.tint
-            label.layer.shadowColor = UIColor.black.cgColor
-            label.layer.shadowOpacity = 0.85
-            label.layer.shadowRadius = 2
-            label.layer.shadowOffset = CGSize(width: 0, height: 1)
+        for _ in sampleDanmaku {
+            let label = DanmakuLabel()
             danmakuRows.append(label)
             danmakuStack.addArrangedSubview(label)
         }
@@ -560,7 +586,11 @@ private final class DanmakuCinemaPreviewView: UIView {
 
         for (index, label) in danmakuRows.enumerated() {
             label.isHidden = index >= densityTarget
-            label.font = .systemFont(ofSize: danmakuFontSize, weight: .medium)
+            let item = sampleDanmaku[index]
+            label.show(
+                item.text, color: item.tint, font: .systemFont(ofSize: danmakuFontSize, weight: .medium),
+                stroke: settings.danmakuStroke, alignment: item.alignment
+            )
             label.alpha = CGFloat(settings.danmakuOpacity)
         }
 
@@ -839,6 +869,92 @@ final class IncognitoSettingsViewController: UITableViewController {
             subtitle: s.incognitoSources[mode.rawValue] == nil ? "跟随总开关" : "已单独设置，不随总开关变化"
         ) { [weak self] toggle in
             self?.store.settings.setIncognito(toggle.isOn, for: mode)
+        }
+        return cell
+    }
+}
+
+/// 自动连播 for each platform that plays one thing after another, plugins among them (#2122).
+@MainActor
+final class AutoplaySettingsViewController: UITableViewController {
+
+    private let store: AppStore
+    private var sections: [(title: String, modes: [ModeID])] {
+        ModeGroup.allCases.compactMap { group in
+            let modes = group.modes.filter { store.isInstalled($0) && $0.hasAutoplay }
+            return modes.isEmpty ? nil : (group.title, modes)
+        }
+    }
+
+    init(store: AppStore) {
+        self.store = store
+        super.init(style: .insetGrouped)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "自动连播"
+        navigationItem.largeTitleDisplayMode = .never
+        view.backgroundColor = Theme.canvas
+        tableView.separatorColor = Theme.hairline
+        tableView.estimatedRowHeight = 60
+        tableView.cellLayoutMarginsFollowReadableWidth = true
+        tableView.register(SettingsSwitchCell.self, forCellReuseIdentifier: SettingsSwitchCell.reuseId)
+        tableView.register(PlatformToggleCell.self, forCellReuseIdentifier: PlatformToggleCell.reuseId)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(handleSettingsDidChange), name: .myDouyinSettingsDidChange, object: store
+        )
+    }
+
+    @objc private func handleSettingsDidChange() {
+        tableView.reloadData()
+    }
+
+    private static func hint(for mode: ModeID) -> String {
+        switch mode {
+        case .hongguo: return "短剧播完接着播下一集"
+        case .bili, .youtube: return "播完接着播下一集或列表里的下一个视频"
+        case .fanqie, .ximalaya: return "听书播完接着播下一章"
+        default: return mode.isVerticalFeed ? "短视频播完自动划到下一条" : "播完接着播下一个"
+        }
+    }
+
+    /// The platforms by group, then 随机连播.
+    override func numberOfSections(in tableView: UITableView) -> Int { sections.count + 1 }
+
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        section < sections.count ? sections[section].title : "顺序"
+    }
+
+    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        section == sections.count ? "每个平台各管各的，与播放页菜单里的「自动连播」是同一个开关。" : nil
+    }
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        section < sections.count ? sections[section].modes.count : 1
+    }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let s = store.settings
+        guard indexPath.section < sections.count else {
+            let cell = tableView.dequeueReusableCell(withIdentifier: SettingsSwitchCell.reuseId, for: indexPath) as! SettingsSwitchCell
+            cell.configure(
+                symbol: "shuffle", badgeColor: SettingsPalette.emerald, title: "随机连播",
+                subtitle: "B 站和 YouTube 从列表里随机挑下一个，关闭则按顺序", isOn: s.autoNextShuffle,
+                isEnabled: s.autoplaysNext(in: .bili) || s.autoplaysNext(in: .youtube)
+            ) { [weak self] isOn in
+                self?.store.settings.autoNextShuffle = isOn
+            }
+            return cell
+        }
+        let mode = sections[indexPath.section].modes[indexPath.row]
+        let cell = tableView.dequeueReusableCell(withIdentifier: PlatformToggleCell.reuseId, for: indexPath) as! PlatformToggleCell
+        cell.configure(mode: mode, isOn: s.autoplaysNext(in: mode), subtitle: Self.hint(for: mode)) { [weak self] toggle in
+            self?.store.settings.setAutoplaysNext(toggle.isOn, in: mode)
         }
         return cell
     }

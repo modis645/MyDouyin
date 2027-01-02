@@ -206,7 +206,7 @@ private fun settingsDiagnosticsReport(vm: AppViewModel, coreSummary: String, hea
         外观主题: ${vm.themeMode.label} | 竖屏氛围光: ${onOff(!s.oledPureBlack)} | 屏幕方向: ${vm.touchOrientation.label} | 界面缩放: ${uiScaleLabel(vm.uiScale)}
         当前平台: ${vm.modeInfo().label} (${vm.mode.id}) | 默认启动: ${vm.modeInfo(s.defaultMode).label}
         平台可见: $visible/${all.size} | 新增默认隐藏: ${if (s.newModesDisabled) "是" else "否"}
-        播放偏好: ${speedLabel(PlaybackController.normalizeDefaultSpeed(s.defaultSpeed))} | 连播:${onOff(s.autoplayNext)} | 红果连播:${onOff(vm.hongguoAutoplayNext)} | 跳片头:${onOff(s.skipIntroOutro)} | 响度均衡:${onOff(s.loudnessNorm)}
+        播放偏好: ${speedLabel(PlaybackController.normalizeDefaultSpeed(s.defaultSpeed))} | 连播:${autoplaySummary(vm)} | 跳片头:${onOff(s.skipIntroOutro)} | 响度均衡:${onOff(s.loudnessNorm)}
         弹幕字幕: 弹幕${onOff(s.danmakuEnabled)}(密度${formatPct(s.danmakuDensity)}/字号${formatPct(s.danmakuFontScale)}/透明${formatPct(s.danmakuOpacity)}/区域${formatPct(s.danmakuArea)}/屏蔽${s.danmakuBlock.size}) | 字幕${onOff(s.subtitlesEnabled)}(双语:${onOff(s.subtitlesBilingual)})
         网络代理: ${s.proxyUrl.ifEmpty { "未配置" }} | MyTV代理:${onOff(s.tvboxUseProxy)} | T3 DEX:${onOff(s.tvboxLocalT3)} | TikTok地区:${s.tiktokRegion}
         已登录平台: $signedIn
@@ -271,6 +271,7 @@ internal fun PhoneSettingsScreen(vm: AppViewModel) {
                 SettingsSubpage.GESTURES -> PhoneQuadrantSettingsPage(vm, pop, openPicker)
                 SettingsSubpage.LOCKS -> PhonePlatformLocksPage(vm, pop)
                 SettingsSubpage.INCOGNITO -> PhoneIncognitoSourcesPage(vm, pop)
+                SettingsSubpage.AUTOPLAY -> PhoneAutoplayPage(vm, pop)
                 SettingsSubpage.SAVE_NAMING -> PhoneSaveNamingPage(vm, pop)
             }
         }
@@ -369,6 +370,13 @@ private fun SettingsMainList(
                         onCheckedChange = vm::chooseLiquidGlassDock,
                     )
                 }
+                ShellTab.entries.filter { it.hideKey != null }.forEach { tab ->
+                    PhoneHairlineDivider()
+                    SettingsSwitchRow(
+                        tab.icon, "导航栏显示「${tab.label}」", tab !in vm.hiddenShellTabs,
+                        subtitle = if (tab == ShellTab.LIBRARY) "继续观看、收藏、书架与离线下载" else "当前平台账号的收藏、历史与关注",
+                    ) { on -> vm.updateShellTabHidden(tab, !on) }
+                }
                 PhoneHairlineDivider()
                 SettingsValueRow(PhoneIcons.Grid, "应用图标", vm.appIcon.label) { openPicker(appIconPicker(vm)) }
                 PhoneHairlineDivider()
@@ -449,18 +457,10 @@ private fun SettingsMainList(
                 PhoneHairlineDivider()
                 SettingsValueRow(PhoneIcons.EyeOff, SettingsSubpage.INCOGNITO.title, incognitoSourcesSummary(s)) { push(SettingsSubpage.INCOGNITO) }
                 PhoneHairlineDivider()
-                SettingsSwitchRow(
-                    PhoneIcons.SkipForward, "自动连播下一集", s.autoplayNext, subtitle = "短视频播完自动划到下一条；长剧、B 站、YouTube 和听书接着播下一个",
-                ) { on -> set { it.copy(autoplayNext = on) } }
-                PhoneHairlineDivider()
-                SettingsSwitchRow(
-                    PhoneIcons.SkipForward, "红果短剧自动连播下一集", vm.hongguoAutoplayNext, subtitle = "只管红果短剧，与上面的「自动连播下一集」互不影响",
-                ) { on -> vm.updateHongguoAutoplayNext(on) }
-                PhoneHairlineDivider()
-                SettingsSwitchRow(
-                    PhoneIcons.Refresh, "随机连播", s.autoNextShuffle, enabled = s.autoplayNext,
-                    subtitle = "B 站和 YouTube 从列表里随机挑下一个，关闭则按顺序",
-                ) { on -> set { it.copy(autoNextShuffle = on) } }
+                SettingsValueRow(
+                    PhoneIcons.SkipForward, SettingsSubpage.AUTOPLAY.title, autoplaySummary(vm),
+                    subtitle = "每个平台各自决定播完要不要接着播下一个",
+                ) { push(SettingsSubpage.AUTOPLAY) }
                 PhoneHairlineDivider()
                 SettingsSwitchRow(
                     PhoneIcons.Pause, stringResource(R.string.dy_pause_at_end), s.douyinPauseAtEnd,

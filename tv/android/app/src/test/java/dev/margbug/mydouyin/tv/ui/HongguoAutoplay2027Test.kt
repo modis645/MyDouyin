@@ -1,5 +1,6 @@
 package dev.margbug.mydouyin.tv.ui
 
+import dev.margbug.mydouyin.tv.core.ModeInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
@@ -29,7 +30,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** #2027: on a phone 红果's dramas go on to the next episode by a switch of their own, not by 自动连播. */
+/**
+ * #2027, #2122: on a phone each platform goes on to the next by a switch of its own. One never touched stays as the
+ * switch they all shared was left.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w390dp-h844dp-port-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -69,7 +73,7 @@ class HongguoAutoplay2027Test {
         compose.runMain {
             vm.setTouchRouting(true)
             vm.updateSettings { it.copy(autoplayNext = all) }
-            vm.updateHongguoAutoplayNext(hongguo)
+            vm.updateAutoplaysNext(Mode.HONGGUO, hongguo)
             vm.openCard(MediaCard(source, "v", "剧", totalEpisodes = 3))
         }
         core.await { !vm.playback.switching && vm.playback.session?.id == "v" && vm.settings.autoplayNext == all }
@@ -93,17 +97,37 @@ class HongguoAutoplay2027Test {
         core.await { episode(video) == 1 }
     }
 
-    @Test fun settingsHasBothAndKeepsThem() {
+    @Test fun settingsHasASwitchForEachPlatformThatPlaysAndKeepsThem() {
+        val film = Mode.of("film_plugin")
+        val comic = Mode.of("comic_plugin")
         val vm = ready(Mode.DOUYIN)
+        val builtIns = Mode.entries.map { ModeInfo(it) }
+        core.setState(vm, "modes", builtIns + ModeInfo(film, label = "片片", isPlugin = true, group = "vod_drama") +
+            ModeInfo(comic, label = "漫漫", isPlugin = true, group = "read_listen", capabilities = listOf("comic")))
+        compose.runMain {
+            vm.setTouchRouting(true)
+            vm.updateSettings { it.copy(autoplayNext = false) } // an old user's switch for all, off; 红果's own is on
+        }
+        core.await { !vm.settings.autoplayNext }
+        assertEquals(listOf(Mode.HONGGUO), (Mode.entries + film).filter(vm::autoplaysNext))
+
         compose.setContent { CompositionLocalProvider(LocalIsTv provides false) { PhoneSettingsScreen(vm) } }
-        assertTrue("on until turned off", vm.hongguoAutoplayNext)
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("随机连播"))
-        compose.onNodeWithText("短视频播完自动划到下一条", substring = true).assertExists()
-        compose.saveUiCapture("2027-android-settings")
-        compose.onNodeWithText("红果短剧自动连播下一集").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("每个平台各自决定", substring = true))
+        compose.saveUiCapture("2122-android-settings")
+        compose.onNodeWithText("自动连播").performSemanticsAction(SemanticsActions.OnClick)
         compose.idleMain()
-        assertFalse(vm.hongguoAutoplayNext)
-        assertTrue(vm.settings.autoplayNext)
-        assertFalse("kept across launches", ready(Mode.HONGGUO).hongguoAutoplayNext)
+        compose.saveUiCapture("2122-android-autoplay")
+        for (none in listOf("聚合直播", "漫漫")) compose.onNodeWithText(none).assertDoesNotExist()
+        for (label in listOf("哔哩哔哩", "片片")) {
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(label))
+            compose.onNodeWithText(label).performSemanticsAction(SemanticsActions.OnClick)
+        }
+        compose.idleMain()
+        fun on(of: AppViewModel) = (Mode.entries + film).filter(of::autoplaysNext).toSet()
+        assertEquals(setOf(Mode.HONGGUO, Mode.BILI, film), on(vm))
+        assertFalse("the old switch is what the rest still go by", vm.settings.autoplayNext)
+        val relaunched = ready(Mode.HONGGUO)
+        compose.runMain { relaunched.setTouchRouting(true) }
+        assertEquals("kept across launches", setOf(Mode.HONGGUO, Mode.BILI, film), on(relaunched) - Mode.entries.filter { it != Mode.BILI && it != Mode.HONGGUO })
     }
 }

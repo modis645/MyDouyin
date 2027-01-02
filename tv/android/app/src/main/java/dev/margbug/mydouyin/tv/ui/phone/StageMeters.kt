@@ -9,6 +9,8 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,16 +19,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -37,7 +42,7 @@ import dev.margbug.mydouyin.tv.ui.designsystem.PhoneTypography
 import dev.margbug.mydouyin.tv.ui.theme.LocalAccent
 import kotlin.math.roundToInt
 
-/** What a vertical pan at a phone player's side sets: the window's brightness, or the media volume. */
+/** What a vertical pan at a phone player's side sets: the picture's brightness, or the media volume. */
 internal enum class MeterKind(val label: String) { BRIGHTNESS("亮度"), VOLUME("音量") }
 
 /**
@@ -51,7 +56,17 @@ internal class StageMeters(
     private val audio: AudioManager?,
     private val pb: PlaybackController,
     private val minSpanPx: Float,
+    /**
+     * ChromeOS runs Android apps in a container and ignores their windows' `screenBrightness` (#2072), with nothing to
+     * read back that says so. There alone [PictureDimmer] darkens the picture, and the window's brightness is left be:
+     * one or the other, so that no device dims twice. Like the volume, it cannot go above the system's.
+     */
+    private val dimsPicture: Boolean,
 ) {
+    /** What [PictureDimmer] leaves of the picture's brightness. */
+    var picture by mutableFloatStateOf(1f)
+        private set
+
     var shown by mutableStateOf<Pair<MeterKind, Float>?>(null)
         private set
     private var setBrightness = false
@@ -59,7 +74,7 @@ internal class StageMeters(
     fun begin(kind: MeterKind, stageHeightPx: Float): VerticalPan {
         val span = maxOf(stageHeightPx * 0.72f, minSpanPx)
         val start = when (kind) {
-            MeterKind.BRIGHTNESS -> activity?.currentScreenBrightness() ?: 0.5f
+            MeterKind.BRIGHTNESS -> if (dimsPicture) picture else activity?.currentScreenBrightness() ?: 0.5f
             MeterKind.VOLUME -> audio?.let { it.musicVolumeFraction() * pb.playerVolume } ?: 0.5f
         }
         return object : VerticalPan {
@@ -67,7 +82,7 @@ internal class StageMeters(
                 val next = (start - dy / span).coerceIn(0f, 1f)
                 val set = when (kind) {
                     MeterKind.BRIGHTNESS -> {
-                        activity?.let {
+                        if (dimsPicture) picture = next else activity?.let {
                             it.setScreenBrightness(next.coerceAtLeast(0.01f))
                             setBrightness = true
                         }
@@ -99,6 +114,7 @@ internal class StageMeters(
 
     /** Hands the window's brightness back to the system, if a pan here took it. */
     fun restoreBrightness() {
+        picture = 1f
         if (!setBrightness) return
         setBrightness = false
         activity?.setScreenBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
@@ -111,7 +127,21 @@ internal fun rememberStageMeters(pb: PlaybackController): StageMeters {
     val context = LocalContext.current
     val minSpan = with(LocalDensity.current) { 160.dp.toPx() }
     return remember(activity, context, pb, minSpan) {
-        StageMeters(activity, context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager, pb, minSpan)
+        val arc = CHROME_OS_FEATURES.any(context.packageManager::hasSystemFeature)
+        StageMeters(activity, context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager, pb, minSpan, dimsPicture = arc)
+    }
+}
+
+/** The features only ChromeOS's Android container declares. */
+private val CHROME_OS_FEATURES = listOf("org.chromium.arc", "org.chromium.arc.device_management")
+
+internal const val PICTURE_DIMMER_TAG = "picture_dimmer"
+
+/** Darkens the picture under it as far as [StageMeters.picture] says, never to black, as a panel at its lowest is not. */
+@Composable
+internal fun BoxScope.PictureDimmer(meters: StageMeters) {
+    if (meters.picture < 1f) {
+        Box(Modifier.matchParentSize().testTag(PICTURE_DIMMER_TAG).drawBehind { drawRect(Color.Black, alpha = (1f - meters.picture) * 0.9f) })
     }
 }
 

@@ -122,7 +122,7 @@ final class DouyinAutoplayAndShare1962Tests: XCTestCase {
         XCTAssertEqual(feed.currentPageIndex, 1)
         await waitFor("the sheet on screen", in: window) { !sheet.isBeingPresented }
         XCTAssertTrue(sheet.triggerUtilityAction(id: "autoplay"))
-        await waitFor("连播 off", in: window) { !harness.store.settings.autoplayNext && feed.presentedViewController == nil }
+        await waitFor("连播 off", in: window) { !harness.store.settings.autoplaysNext(in: .douyin) && feed.presentedViewController == nil }
         await end(feed)
         XCTAssertEqual(feed.currentPageIndex, 1, "off, the video plays again")
         await waitFor("the same video again", in: window) { self.player(in: feed) != nil }
@@ -140,7 +140,7 @@ final class DouyinAutoplayAndShare1962Tests: XCTestCase {
         feed.scrollToPage(1, animated: false)
         await end(feed)
         XCTAssertEqual(feed.currentPageIndex, 1, "the next one loops too")
-        XCTAssertTrue(harness.store.settings.autoplayNext, "连播 is left as it was")
+        XCTAssertTrue(harness.store.settings.autoplaysNext(in: .douyin), "连播 is left as it was")
 
         feed.triggerShareForCurrentPageForTesting()
         let sheet = try XCTUnwrap(feed.presentedViewController as? DouyinShareSheetController)

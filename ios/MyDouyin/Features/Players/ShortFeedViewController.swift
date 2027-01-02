@@ -1846,7 +1846,7 @@ final class ShortFeedViewController: UIViewController {
                 return
             }
         }
-        if case .mix = kind, store.settings.autoplayNext, currentIndex + 1 < pages.count {
+        if case .mix = kind, store.settings.autoplaysNext(in: pages[index].card.source), currentIndex + 1 < pages.count {
             scrollToPage(currentIndex + 1, animated: UIApplication.shared.applicationState == .active)
             return
         }
@@ -2660,7 +2660,7 @@ final class ShortFeedViewController: UIViewController {
             ) { [weak self] in
                 guard let self else { return }
                 self.store.settings.douyinLoopSingle.toggle()
-                let after = self.store.settings.autoplayNext ? "播完自动划到下一条" : "播完重播当前视频"
+                let after = self.store.settings.autoplaysNext(in: card.source) ? "播完自动划到下一条" : "播完重播当前视频"
                 ToastPresenter.show(self.store.settings.douyinLoopSingle ? "已开启单视频循环，划到下一条继续循环" : "已关闭单视频循环，\(after)", in: self)
             })
         }

@@ -1522,6 +1522,20 @@ data class QrPoll(
     val dead: Boolean get() = status == "expired" || status == "failed" || status == "canceled"
 }
 
+/**
+ * 描边: what keeps danmaku legible over a bright picture (#2115), the desktop's choices under its names. An outline of
+ * [outlineDp] at each side of the glyph goes under the text, and under that a soft shadow.
+ */
+@Serializable
+enum class DanmakuStroke(val label: String, val outlineDp: Float, val inkAlpha: Float, val shadow: DanmakuShadow? = null) {
+    @SerialName("thick") THICK("重墨", 1f, 0.92f, DanmakuShadow(0f, 1f, 1.5f, 0.5f)),
+    @SerialName("thin") THIN("描边", 0.85f, 0.88f),
+    @SerialName("shadow") SHADOW("45°投影", 0.7f, 0.78f, DanmakuShadow(1.2f, 1.4f, 1.8f, 0.75f)),
+    @SerialName("none") NONE("无", 0f, 0f),
+}
+
+data class DanmakuShadow(val dx: Float, val dy: Float, val blur: Float, val alpha: Float)
+
 @Serializable
 enum class VideoScaleMode(val id: String, val label: String) {
     @SerialName("fit_center") FIT_CENTER("fit_center", "自适应居中"),
@@ -1616,6 +1630,7 @@ data class TvSettings(
     val danmakuDensity: Float = 0.6f,
     @SerialName("danmakuSize") val danmakuFontScale: Float = 1.0f,
     val danmakuOpacity: Float = 0.85f,
+    val danmakuStroke: DanmakuStroke = DanmakuStroke.THICK,
     val danmakuArea: Float = 0.35f,
     /** Most rows danmaku use inside [danmakuArea]; 0 fills the area (#748). */
     val danmakuLines: Int = 0,

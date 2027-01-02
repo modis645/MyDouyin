@@ -888,6 +888,9 @@ final class AppStore {
         static let searchScope = "MyDouyin.local.searchScope"
         static let leftSwipeOpensAuthor = "MyDouyin.local.leftSwipeOpensAuthor"
         static let dramaAutoplayNext = "MyDouyin.local.dramaAutoplayNext"
+        static let autoplaySources = "MyDouyin.local.autoplaySources"
+        static let hidesLibraryTab = "MyDouyin.local.hidesLibraryTab"
+        static let hidesMineTab = "MyDouyin.local.hidesMineTab"
         static let douyinTabOrder = "MyDouyin.local.douyinTabOrder"
         static let hidesDouyinInbox = "MyDouyin.local.hidesDouyinInbox"
         static let xhsTextPercent = "MyDouyin.local.xhsTextPercent"
@@ -939,6 +942,9 @@ final class AppStore {
         settings.searchScope = defaults.string(forKey: LocalSettingsKey.searchScope).flatMap(SearchScope.init) ?? .currentMode
         settings.leftSwipeOpensAuthor = defaults.object(forKey: LocalSettingsKey.leftSwipeOpensAuthor) as? Bool ?? true
         settings.dramaAutoplayNext = defaults.object(forKey: LocalSettingsKey.dramaAutoplayNext) as? Bool ?? true
+        settings.autoplaySources = defaults.dictionary(forKey: LocalSettingsKey.autoplaySources) as? [String: Bool] ?? [:]
+        settings.hidesLibraryTab = defaults.bool(forKey: LocalSettingsKey.hidesLibraryTab)
+        settings.hidesMineTab = defaults.bool(forKey: LocalSettingsKey.hidesMineTab)
         settings.douyinTabOrder = defaults.stringArray(forKey: LocalSettingsKey.douyinTabOrder) ?? []
         settings.hidesDouyinInbox = defaults.bool(forKey: LocalSettingsKey.hidesDouyinInbox)
         if let percent = defaults.object(forKey: LocalSettingsKey.xhsTextPercent) as? Int, AppSettings.xhsTextPercents.contains(percent) {
@@ -970,6 +976,9 @@ final class AppStore {
         defaults.set(settings.searchScope.rawValue, forKey: LocalSettingsKey.searchScope)
         defaults.set(settings.leftSwipeOpensAuthor, forKey: LocalSettingsKey.leftSwipeOpensAuthor)
         defaults.set(settings.dramaAutoplayNext, forKey: LocalSettingsKey.dramaAutoplayNext)
+        defaults.set(settings.autoplaySources, forKey: LocalSettingsKey.autoplaySources)
+        defaults.set(settings.hidesLibraryTab, forKey: LocalSettingsKey.hidesLibraryTab)
+        defaults.set(settings.hidesMineTab, forKey: LocalSettingsKey.hidesMineTab)
         defaults.set(settings.douyinTabOrder, forKey: LocalSettingsKey.douyinTabOrder)
         defaults.set(settings.hidesDouyinInbox, forKey: LocalSettingsKey.hidesDouyinInbox)
         defaults.set(settings.xhsTextPercent, forKey: LocalSettingsKey.xhsTextPercent)

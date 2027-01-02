@@ -43,6 +43,8 @@ final class SettingsViewController: UIViewController {
         case shortTopKeys
         case shortProgress
         case hongguoProgress
+        case libraryTab
+        case mineTab
     }
 
     /// A Mac has no alternate icons.
@@ -52,10 +54,8 @@ final class SettingsViewController: UIViewController {
         case defaultSpeed
         case defaultQuality
         case pauseIcon
-        case autoplayNext
-        case dramaAutoplayNext
+        case autoplay
         case douyinLoopSingle
-        case autoNextShuffle
         case skipIntroOutro
         case loudnessNorm
         case sleepTimer
@@ -286,6 +286,11 @@ final class SettingsViewController: UIViewController {
         return s.incognitoSources.isEmpty ? state : "\(state) · \(s.incognitoSources.count) 个单独设置"
     }
 
+    private func autoplayText() -> String {
+        let modes = ModeRegistry.shared.allModes.filter(\.hasAutoplay)
+        return "\(modes.filter(store.settings.autoplaysNext(in:)).count)/\(modes.count) 已开启"
+    }
+
     private func visibleModesCountText() -> String {
         let all = ModeRegistry.shared.allModes
         let total = all.count
@@ -513,7 +518,7 @@ final class SettingsViewController: UIViewController {
         外观主题: \(s.appearance.label) | 竖屏氛围光: \(s.oledAmbientGlow ? "开" : "关")
         当前平台: \(store.activeMode.label) (\(store.activeMode.rawValue)) | 默认启动: \(store.launchMode.label) · \(launchPageTitle(for: store.launchMode))
         平台可见: \(visibleCount)/\(allModes.count) | 新增默认隐藏: \(s.newModesDisabled ? "是" : "否")
-        播放偏好: \(formattedSpeed(s.defaultSpeed)) | 连播:\(s.autoplayNext ? "开" : "关") | 红果连播:\(s.dramaAutoplayNext ? "开" : "关") | 抖音单视频循环:\(s.douyinLoopSingle ? "开" : "关") | 跳片头:\(s.skipIntroOutro ? "开" : "关") | 响度均衡:\(s.loudnessNorm ? "开" : "关") | 定时:\(formattedSleepTimer(s.sleepTimerMinutes))
+        播放偏好: \(formattedSpeed(s.defaultSpeed)) | 连播:\(autoplayText()) | 抖音单视频循环:\(s.douyinLoopSingle ? "开" : "关") | 跳片头:\(s.skipIntroOutro ? "开" : "关") | 响度均衡:\(s.loudnessNorm ? "开" : "关") | 定时:\(formattedSleepTimer(s.sleepTimerMinutes))
         弹幕字幕: 弹幕\(s.danmakuEnabled ? "开" : "关")(密度\(Int(s.danmakuDensity * 100))%/字号\(Int(s.danmakuFontScale * 100))%/透明\(Int(s.danmakuOpacity * 100))%/区域\(Int(s.danmakuArea * 100))%) | 字幕\(s.subtitlesEnabled ? "开" : "关")(双语:\(s.subtitlesBilingual ? "开" : "关"))
         网络代理: \(s.overseasProxyURL.isEmpty ? "未配置" : s.overseasProxyURL) | TVBox代理:\(s.tvboxUseProxy ? "开" : "关") | TikTok地区:\(s.tiktokRegion)
         已登录平台: \(signedInModes.isEmpty ? "无" : signedInModes)
@@ -786,6 +791,27 @@ extension SettingsViewController: UITableViewDataSource, UITableViewDelegate {
                 }
                 return cell
 
+            case .libraryTab, .mineTab:
+                let isLibrary = appearanceRows[indexPath.row] == .libraryTab
+                let tab: AppTab = isLibrary ? .library : .mine
+                let hides: WritableKeyPath<AppSettings, Bool> = isLibrary ? \.hidesLibraryTab : \.hidesMineTab
+                let cell = tableView.dequeueReusableCell(
+                    withIdentifier: SettingsSwitchCell.reuseId,
+                    for: indexPath
+                ) as! SettingsSwitchCell
+                cell.configure(
+                    symbol: tab.symbolName,
+                    badgeColor: SettingsPalette.slate,
+                    title: "导航栏显示「\(tab.title)」",
+                    subtitle: isLibrary ? "继续观看、收藏、书架与离线下载" : "当前平台账号的收藏、历史与关注",
+                    isOn: !store.settings[keyPath: hides]
+                ) { [weak self] isOn in
+                    self?.mutateSettingsWithoutReload {
+                        self?.store.settings[keyPath: hides] = !isOn
+                    }
+                }
+                return cell
+
             case .shortVideoScale:
                 let cell = tableView.dequeueReusableCell(
                     withIdentifier: SettingsValueCell.reuseId,
@@ -833,22 +859,18 @@ extension SettingsViewController: UITableViewDataSource, UITableViewDelegate {
                 )
                 return cell
 
-            case .autoplayNext:
+            case .autoplay:
                 let cell = tableView.dequeueReusableCell(
-                    withIdentifier: SettingsSwitchCell.reuseId,
+                    withIdentifier: SettingsValueCell.reuseId,
                     for: indexPath
-                ) as! SettingsSwitchCell
+                ) as! SettingsValueCell
                 cell.configure(
                     symbol: "forward.end",
                     badgeColor: SettingsPalette.emerald,
-                    title: "连播（自动播放下一个）",
-                    subtitle: "短视频播完自动划到下一条；长剧、B 站、YouTube 和听书接着播下一个",
-                    isOn: store.settings.autoplayNext
-                ) { [weak self] isOn in
-                    self?.mutateSettingsWithoutReload {
-                        self?.store.settings.autoplayNext = isOn
-                    }
-                }
+                    title: "自动连播",
+                    value: autoplayText(),
+                    showsDisclosure: true
+                )
                 return cell
 
             case .pauseIcon:
@@ -869,24 +891,6 @@ extension SettingsViewController: UITableViewDataSource, UITableViewDelegate {
                 }
                 return cell
 
-            case .dramaAutoplayNext:
-                let cell = tableView.dequeueReusableCell(
-                    withIdentifier: SettingsSwitchCell.reuseId,
-                    for: indexPath
-                ) as! SettingsSwitchCell
-                cell.configure(
-                    symbol: compatSymbol("play.square.stack", fallback: "rectangle.stack.badge.play"),
-                    badgeColor: SettingsPalette.emerald,
-                    title: "红果短剧自动连播下一集",
-                    subtitle: "只管红果短剧，与上面的「连播」互不影响",
-                    isOn: store.settings.dramaAutoplayNext
-                ) { [weak self] isOn in
-                    self?.mutateSettingsWithoutReload {
-                        self?.store.settings.dramaAutoplayNext = isOn
-                    }
-                }
-                return cell
-
             case .douyinLoopSingle:
                 let cell = tableView.dequeueReusableCell(
                     withIdentifier: SettingsSwitchCell.reuseId,
@@ -901,24 +905,6 @@ extension SettingsViewController: UITableViewDataSource, UITableViewDelegate {
                 ) { [weak self] isOn in
                     self?.mutateSettingsWithoutReload {
                         self?.store.settings.douyinLoopSingle = isOn
-                    }
-                }
-                return cell
-
-            case .autoNextShuffle:
-                let cell = tableView.dequeueReusableCell(
-                    withIdentifier: SettingsSwitchCell.reuseId,
-                    for: indexPath
-                ) as! SettingsSwitchCell
-                cell.configure(
-                    symbol: "shuffle",
-                    badgeColor: SettingsPalette.emerald,
-                    title: "随机连播",
-                    subtitle: "B 站和 YouTube 从列表里随机挑下一个，关闭则按顺序",
-                    isOn: store.settings.autoNextShuffle
-                ) { [weak self] isOn in
-                    self?.mutateSettingsWithoutReload {
-                        self?.store.settings.autoNextShuffle = isOn
                     }
                 }
                 return cell
@@ -1167,7 +1153,7 @@ extension SettingsViewController: UITableViewDataSource, UITableViewDelegate {
                 presentLaunchPageModePicker(from: indexPath)
             case .shortVideoScale:
                 presentVideoScalePicker(from: indexPath)
-            case .ambientGlow, .shortCaption, .shortTopKeys, .shortProgress, .hongguoProgress:
+            case .ambientGlow, .shortCaption, .shortTopKeys, .shortProgress, .hongguoProgress, .libraryTab, .mineTab:
                 break
             }
 
@@ -1180,12 +1166,14 @@ extension SettingsViewController: UITableViewDataSource, UITableViewDelegate {
                 presentDefaultQualityPicker(from: indexPath)
             case .sleepTimer:
                 presentSleepTimerPicker(from: indexPath)
+            case .autoplay:
+                navigationController?.pushViewController(AutoplaySettingsViewController(store: store), animated: true)
             case .incognito:
                 navigationController?.pushViewController(IncognitoSettingsViewController(store: store), animated: true)
             case .danmakuAndSubtitles:
                 let vc = DanmakuSubtitleSettingsViewController(store: store)
                 navigationController?.pushViewController(vc, animated: true)
-            case .pauseIcon, .autoplayNext, .dramaAutoplayNext, .douyinLoopSingle, .autoNextShuffle, .skipIntroOutro, .loudnessNorm:
+            case .pauseIcon, .douyinLoopSingle, .skipIntroOutro, .loudnessNorm:
                 break
             }
 

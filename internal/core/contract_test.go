@@ -48,6 +48,7 @@ func contractFixtures() map[string]any {
 	}
 	settings := defaultSettings
 	settings.DanmakuBlock = []string{"剧透"}
+	settings.DanmakuStroke = "thin"
 	settings.DanmakuBehindHeader, settings.ShowAINotice = true, true
 	settings.AutoNextShuffle, settings.DouyinPauseAtEnd, settings.DouyinCompactRail = true, true, true
 	settings.DouyinLoopSingle = true

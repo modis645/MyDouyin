@@ -4,11 +4,20 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import dev.margbug.mydouyin.tv.core.Aspect
 import dev.margbug.mydouyin.tv.core.CoreJson
 import dev.margbug.mydouyin.tv.core.FeedPage
@@ -16,6 +25,11 @@ import dev.margbug.mydouyin.tv.core.MediaCard
 import dev.margbug.mydouyin.tv.core.Mode
 import dev.margbug.mydouyin.tv.core.PlayRequest
 import dev.margbug.mydouyin.tv.core.PlaySession
+import dev.margbug.mydouyin.tv.ui.phone.MeterKind
+import dev.margbug.mydouyin.tv.ui.phone.PICTURE_DIMMER_TAG
+import dev.margbug.mydouyin.tv.ui.phone.PictureDimmer
+import dev.margbug.mydouyin.tv.ui.phone.StageMeters
+import dev.margbug.mydouyin.tv.ui.phone.rememberStageMeters
 import kotlinx.serialization.encodeToString
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -25,7 +39,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 /**
@@ -93,6 +109,44 @@ class DouyinLandscapeSwipe1240Test {
             up()
         }
         compose.idleMain()
+    }
+
+    /** #2072: ChromeOS ignores the window's brightness, so there the picture itself is darkened, and only that. */
+    @Test fun onChromeOsTheLeftPanDarkensThePicture() {
+        shadowOf(compose.activity.packageManager).setSystemFeature("org.chromium.arc", true)
+        open()
+        compose.onNodeWithTag(PICTURE_DIMMER_TAG).assertDoesNotExist()
+        compose.onRoot().performTouchInput {
+            down(Offset(width * 0.15f, height * 0.3f))
+            moveBy(Offset(0f, height / 12f))
+            moveBy(Offset(0f, height / 4f))
+            up()
+        }
+        compose.idleMain()
+        compose.onNodeWithTag(PICTURE_DIMMER_TAG).assertExists()
+        assertEquals("the window's is left be", 0.3f, brightness(), 0.001f)
+        swipeUp(0.15f)
+        swipeUp(0.15f)
+        compose.onNodeWithTag(PICTURE_DIMMER_TAG).assertDoesNotExist()
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) fun theDarkenedPictureIsAsDarkAsTheMeterSays() {
+        shadowOf(compose.activity.packageManager).setSystemFeature("org.chromium.arc", true)
+        val vm = core.readyVm(Mode.DOUYIN).also { vms += it }
+        lateinit var meters: StageMeters
+        compose.setContent {
+            meters = rememberStageMeters(vm.playback)
+            Box(Modifier.size(300.dp, 160.dp).background(Color.White)) { PictureDimmer(meters) }
+        }
+        fun luma() = compose.onRoot().captureToImage().asAndroidBitmap().getPixel(20, 20) and 0xFF
+        assertEquals(255, luma())
+        compose.runMain { meters.begin(MeterKind.BRIGHTNESS, 1_000f).move(360f) } // half of the range down
+        compose.idleMain()
+        assertEquals(0.5f, meters.shown!!.second, 0.01f)
+        assertEquals(255 * 0.55f, luma().toFloat(), 2f)
+        compose.runMain { meters.begin(MeterKind.BRIGHTNESS, 1_000f).move(2_000f) }
+        compose.idleMain()
+        assertTrue("never black", luma() in 20..30)
     }
 
     @Test fun theMiddleHalfStepsVideosAndTheSideQuartersSetBrightnessAndVolume() {

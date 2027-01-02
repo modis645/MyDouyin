@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import dev.margbug.mydouyin.tv.core.CoreClient
 import dev.margbug.mydouyin.tv.core.CoreEndpoint
+import dev.margbug.mydouyin.tv.core.DanmakuStroke
 import dev.margbug.mydouyin.tv.core.Mode
 import dev.margbug.mydouyin.tv.core.VideoScaleMode
 import dev.margbug.mydouyin.tv.ui.phone.formatCacheSize
@@ -147,6 +148,8 @@ class PhoneSettingsPickersTest {
         compose.onNodeWithText("实时预览", substring = true).assertExists()
 
         pickOption("显示区域", listOf("顶部 25%", "顶部 50%", "顶部 75%", "全屏"), "顶部 75%") { vm.settings.danmakuArea == 0.75f }
+        pickOption("描边", listOf("重墨", "45°投影", "无"), "45°投影") { vm.settings.danmakuStroke == DanmakuStroke.SHADOW }
+        compose.saveUiCapture("2115-android-settings")
 
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("弹幕屏蔽词"))
         compose.onNode(hasSetTextAction()).performTextInput("剧透")

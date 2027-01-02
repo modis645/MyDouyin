@@ -149,13 +149,13 @@ class HongguoRecommendFeed896Test {
     private fun episode(vm: AppViewModel) = vm.playback.session?.currentEpisodeIndex
 
     private fun autoplay(vm: AppViewModel, on: Boolean) {
-        compose.runMain { vm.updateHongguoAutoplayNext(on) }
+        compose.runMain { vm.updateAutoplaysNext(Mode.HONGGUO, on) }
         compose.idleMain()
     }
 
     @Test fun withAutoplayOnTheFeedPlaysTheNextEpisodeThenTheNextDrama() {
         val vm = recommendFeed()
-        assertTrue("红果's 自动连播 is on by default", vm.hongguoAutoplayNext)
+        assertTrue("红果's 自动连播 is on by default", vm.autoplaysNext(Mode.HONGGUO))
         core.await { vm.playback.player != null }
 
         compose.runMain { vm.onPlaybackEnded() }

@@ -132,22 +132,30 @@ internal val PhoneDockBottomClearance = 104.dp
 /** What the floating dock itself takes above the navigation bar: its 62dp and 8dp on each side. */
 internal val PhoneDockHeight = 78.dp
 
-/** The touch destinations, shared by the phone dock and the tablet sidebar (iOS `AppTab`). */
-internal enum class ShellTab(val label: String, val icon: ImageVector) {
+/**
+ * The touch destinations, shared by the phone dock and the tablet sidebar (iOS `AppTab`). One with a [hideKey], the
+ * preference that says so, can be taken out of both (#2117).
+ */
+internal enum class ShellTab(val label: String, val icon: ImageVector, val hideKey: String? = null) {
     DISCOVER("发现", PhoneIcons.Discover),
     SEARCH("搜索", PhoneIcons.Search),
-    LIBRARY("片库", PhoneIcons.Library),
-    ME("我的", PhoneIcons.User),
+    LIBRARY("片库", PhoneIcons.Library, hideKey = "hidesLibraryTab"),
+    ME("我的", PhoneIcons.User, hideKey = "hidesMeTab"),
     SETTINGS("设置", PhoneIcons.Settings),
 }
 
-internal fun AppViewModel.activeShellTab(): ShellTab = when (page) {
-    Page.FEED -> ShellTab.DISCOVER
-    Page.SEARCH -> ShellTab.SEARCH
-    Page.HISTORY -> ShellTab.LIBRARY
-    Page.ME -> ShellTab.ME
-    Page.SETTINGS, Page.COMPANION -> ShellTab.SETTINGS
-}
+internal val Page.shellTab: ShellTab
+    get() = when (this) {
+        Page.FEED -> ShellTab.DISCOVER
+        Page.SEARCH -> ShellTab.SEARCH
+        Page.HISTORY -> ShellTab.LIBRARY
+        Page.ME -> ShellTab.ME
+        Page.SETTINGS, Page.COMPANION -> ShellTab.SETTINGS
+    }
+
+internal fun AppViewModel.activeShellTab(): ShellTab = page.shellTab
+
+internal fun AppViewModel.shellTabs(): List<ShellTab> = ShellTab.entries - hiddenShellTabs
 
 /** Selecting a tab. The 搜索 tab starts clean when come to from another (#1954), in 搜索默认范围 (#2026). */
 internal fun AppViewModel.selectShellTab(tab: ShellTab) = when (tab) {
@@ -598,7 +606,7 @@ private fun PhoneFloatingDock(
     val haptics = rememberPhoneHaptics()
     val audioSession = vm.backgroundAudio.session
     val active = vm.activeShellTab()
-    val tabs = ShellTab.entries
+    val tabs = vm.shellTabs()
 
     DockSurface(
         glass = vm.liquidGlassDock,

@@ -190,6 +190,8 @@ import dev.margbug.mydouyin.tv.ui.phone.pendingEpisode
 import dev.margbug.mydouyin.tv.ui.phone.PhoneNavStack
 import dev.margbug.mydouyin.tv.ui.phone.PhoneRoute
 import dev.margbug.mydouyin.tv.ui.phone.SettingsSubpage
+import dev.margbug.mydouyin.tv.ui.phone.ShellTab
+import dev.margbug.mydouyin.tv.ui.phone.shellTab
 import dev.margbug.mydouyin.tv.ui.phone.modeShortcut
 import dev.margbug.mydouyin.tv.ui.phone.modeShortcutIcon
 import dev.margbug.mydouyin.tv.ui.phone.pinModeShortcut
@@ -471,6 +473,7 @@ internal enum class DouyinRecommendOrient(val key: String, val label: String) {
 private const val PREF_DOUYIN_AUTO_LANDSCAPE = "douyinAutoLandscape"
 private const val PREF_DOUYIN_LANDSCAPE_HIDES_INFO = "douyinLandscapeHidesInfo"
 private const val PREF_HONGGUO_AUTOPLAY_NEXT = "hongguoAutoplayNext"
+private const val PREF_AUTOPLAY_NEXT = "autoplayNext."
 private const val PREF_HONGGUO_PROGRESS_HIDDEN = "hongguoProgressHidden"
 private const val PREF_PAUSE_ICON_SHOWN = "pauseIconShown"
 private const val PREF_TABLET_SIDEBAR_COLLAPSED = "tabletSidebarCollapsed"
@@ -1410,21 +1413,33 @@ class AppViewModel internal constructor(
         modePreferences.edit().putBoolean(PREF_PAUSE_ICON_SHOWN, on).apply()
     }
 
-    /** 红果短剧自动连播下一集 (#2027): on a phone or tablet 红果 goes by this, not by 自动连播. On by default. */
-    var hongguoAutoplayNext by mutableStateOf(modePreferences.getBoolean(PREF_HONGGUO_AUTOPLAY_NEXT, true))
-        private set
-
-    /** Whether what ends in [source] goes on to the next. A TV has the one switch for all. */
-    fun autoplaysNext(source: Mode): Boolean = if (touchRouting && source == Mode.HONGGUO) hongguoAutoplayNext else settings.autoplayNext
-
-    fun updateAutoplaysNext(source: Mode, on: Boolean) {
-        if (touchRouting && source == Mode.HONGGUO) updateHongguoAutoplayNext(on) else updateSettings { it.copy(autoplayNext = on) }
+    /**
+     * 自动连播 on a phone or tablet, a switch for each platform (#2122). One never touched stays as the switch they all
+     * shared left it, [TvSettings.autoplayNext]; 红果 has had its own, on by default and under its own key, since #2027.
+     */
+    private val autoplaySwitches = mutableStateMapOf<Mode, Boolean>().apply {
+        for ((key, on) in modePreferences.all) if (on is Boolean && key.startsWith(PREF_AUTOPLAY_NEXT)) put(Mode.of(key.removePrefix(PREF_AUTOPLAY_NEXT)), on)
+        put(Mode.HONGGUO, modePreferences.getBoolean(PREF_HONGGUO_AUTOPLAY_NEXT, true))
     }
 
-    fun updateHongguoAutoplayNext(on: Boolean) {
-        hongguoAutoplayNext = on
-        modePreferences.edit().putBoolean(PREF_HONGGUO_AUTOPLAY_NEXT, on).apply()
+    /** Whether what ends in [source] goes on to the next. A TV has the one switch for all. */
+    fun autoplaysNext(source: Mode): Boolean = autoplaySwitches[source]?.takeIf { touchRouting } ?: settings.autoplayNext
+
+    fun updateAutoplaysNext(source: Mode, on: Boolean) {
+        autoplaySwitches[source] = on
+        modePreferences.edit().putBoolean(if (source == Mode.HONGGUO) PREF_HONGGUO_AUTOPLAY_NEXT else PREF_AUTOPLAY_NEXT + source.id, on).apply()
         playback.stopLooping()
+    }
+
+    /** The tabs the user took out of the phone's dock and the tablet's sidebar (#2117), of those with a [ShellTab.hideKey]. */
+    internal var hiddenShellTabs by mutableStateOf(ShellTab.entries.filter { it.hideKey != null && modePreferences.getBoolean(it.hideKey, false) }.toSet())
+        private set
+
+    internal fun updateShellTabHidden(tab: ShellTab, hidden: Boolean) {
+        val key = tab.hideKey ?: return
+        hiddenShellTabs = if (hidden) hiddenShellTabs + tab else hiddenShellTabs - tab
+        modePreferences.edit().putBoolean(key, hidden).apply()
+        if (page.shellTab in hiddenShellTabs) showPage(Page.FEED)
     }
 
     /** 推荐画幅 (#1101): Douyin 推荐 keeps every video, the portrait ones or the landscape ones. Kept across launches. */
@@ -1742,7 +1757,7 @@ class AppViewModel internal constructor(
         viewModelScope,
         { client },
         ::resolveForAudio,
-        autoplayNext = { settings.autoplayNext },
+        autoplaysNext = ::autoplaysNext,
         stopAtTrackEnd = { sleepTimer.state.isExpired || sleepTimer.onMediaEnded() },
         onStartedPlaying = {
             stopReaderAudio()
@@ -2614,7 +2629,9 @@ class AppViewModel internal constructor(
         showPage(companionReturnPage)
     }
 
-    fun showPage(p: Page) {
+    /** Shows [to], or 发现 where its tab was taken out of the dock: a link to 片库 must not leave the user on no tab. */
+    fun showPage(to: Page) {
+        val p = if (touchRouting && to.shellTab in hiddenShellTabs) Page.FEED else to
         if (p == Page.COMPANION && page != Page.COMPANION) {
             companionReturnPage = page
         }
@@ -7880,6 +7897,17 @@ internal fun modeSearchButtonLabel(info: ModeInfo): String = "搜索${info.label
 internal const val CAP_QR_LOGIN = "qr_login"
 internal const val CAP_COOKIE_AUTH = "cookie_auth"
 private const val CAP_INTERACT = "interact"
+
+/**
+ * Whether 自动连播 has anything to go on to here (#2122): the platform, built in or a plugin, plays videos or audio one
+ * after another. Live rooms do not end, and comics, Q&A and books without a voice are read.
+ */
+internal val ModeInfo.hasAutoplay: Boolean
+    get() = when {
+        id == Mode.LIVE || isFeedLayout || declares("comic") -> false
+        declares("reader") -> id == Mode.FANQIE || declares("audio")
+        else -> true
+    }
 
 private fun ModeInfo?.declares(capability: String) = this?.capabilities?.any { it.equals(capability, ignoreCase = true) } == true
 

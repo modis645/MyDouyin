@@ -1044,18 +1044,32 @@ struct AppSettings: Hashable, Sendable {
     /// 左滑进入作者主页 over 抖音's videos; off, sideways drags there scrub (#1689). Kept by the app, not the core.
     var leftSwipeOpensAuthor: Bool = true
     var defaultMode: ModeID = .douyin
+    /// 自动连播 is a switch for each platform (#2122), in `autoplaySources` by mode ID once touched. One never touched stays
+    /// as the switch before left it: `autoplayNext`, which all shared, or 红果's own (#2027). Only the shared one is the core's.
     var autoplayNext: Bool = true
-    /// `autoplayNext` for 红果's dramas, a switch of its own (#2027). Kept by the app, not the core.
     var dramaAutoplayNext: Bool = true
+    var autoplaySources: [String: Bool] = [:]
     /// 随机连播: `autoplayNext` picks the next B 站 or YouTube video of a list at random, not in order (#1742).
     var autoNextShuffle: Bool = false
     /// 单视频循环: each 抖音 video plays over until swiped past, whatever `autoplayNext` is (#1974).
     var douyinLoopSingle: Bool = false
     /// Whether what ends in `mode` goes on to the next.
-    func autoplaysNext(in mode: ModeID) -> Bool { mode.content == .drama ? dramaAutoplayNext : autoplayNext }
+    func autoplaysNext(in mode: ModeID) -> Bool {
+        autoplaySources[mode.rawValue] ?? (mode.content == .drama ? dramaAutoplayNext : autoplayNext)
+    }
 
-    mutating func setAutoplaysNext(_ on: Bool, in mode: ModeID) {
-        if mode.content == .drama { dramaAutoplayNext = on } else { autoplayNext = on }
+    mutating func setAutoplaysNext(_ on: Bool, in mode: ModeID) { autoplaySources[mode.rawValue] = on }
+
+    /// 片库 and 我的 taken out of the tab bar and the iPad's sidebar (#2117). Kept by the app, not the core.
+    var hidesLibraryTab: Bool = false
+    var hidesMineTab: Bool = false
+
+    func hides(_ tab: AppTab) -> Bool {
+        switch tab {
+        case .library: return hidesLibraryTab
+        case .mine: return hidesMineTab
+        case .discover, .search, .settings: return false
+        }
     }
     var skipIntroOutro: Bool = true
     var loudnessNorm: Bool = true
@@ -1067,6 +1081,7 @@ struct AppSettings: Hashable, Sendable {
     var danmakuDensity: Float = 0.6
     var danmakuFontScale: Float = 1.0
     var danmakuOpacity: Float = 0.85
+    var danmakuStroke: DanmakuStroke = .thick
     var danmakuArea: Float = 0.35
     /// 弹幕位置 (#1639, #1700): 推荐's danmaku start at the top of the screen, behind the top tabs, rather than under them.
     var danmakuBehindHeader: Bool = false

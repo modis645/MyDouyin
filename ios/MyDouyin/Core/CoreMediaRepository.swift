@@ -1201,6 +1201,7 @@ final class CoreMediaRepository: AsyncMediaRepository {
         app.danmakuDensity = Float(core.danmakuDensity)
         app.danmakuFontScale = Float(core.danmakuSize)
         app.danmakuOpacity = Float(core.danmakuOpacity)
+        app.danmakuStroke = DanmakuStroke(rawValue: core.danmakuStroke) ?? .thick
         app.danmakuArea = Float(core.danmakuArea)
         app.danmakuBehindHeader = core.danmakuBehindHeader
         app.showsAINotice = core.showAINotice
@@ -1254,6 +1255,7 @@ final class CoreMediaRepository: AsyncMediaRepository {
         core.danmakuDensity = keep(base.danmakuDensity, app.danmakuDensity)
         core.danmakuSize = keep(base.danmakuSize, app.danmakuFontScale)
         core.danmakuOpacity = keep(base.danmakuOpacity, app.danmakuOpacity)
+        core.danmakuStroke = app.danmakuStroke.rawValue
         core.danmakuArea = keep(base.danmakuArea, app.danmakuArea)
         core.danmakuBehindHeader = app.danmakuBehindHeader
         core.showAINotice = app.showsAINotice

@@ -110,7 +110,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
@@ -151,6 +155,7 @@ import dev.margbug.mydouyin.tv.R
 import dev.margbug.mydouyin.tv.image.SavedPost
 import dev.margbug.mydouyin.tv.image.savedPost
 import dev.margbug.mydouyin.tv.core.Comment
+import dev.margbug.mydouyin.tv.core.DanmakuStroke
 import dev.margbug.mydouyin.tv.core.CommentReply
 import dev.margbug.mydouyin.tv.core.Episode
 import dev.margbug.mydouyin.tv.core.InteractAction
@@ -363,6 +368,21 @@ internal fun danmakuBaseSp(isTv: Boolean): Float = if (isTv) 22f else 14.5f
 private const val DANMAKU_FRAME_NANOS = 10_000_000L
 
 /**
+ * One danmaku: its outline, then the text over it, both at full opacity. 不透明度 belongs to the layer they are drawn
+ * on: a see-through text over its own black shadow is grey and blurred on a bright picture (#2115).
+ */
+internal fun DrawScope.drawDanmaku(layout: TextLayoutResult, color: Color, stroke: DanmakuStroke, topLeft: Offset = Offset.Zero) {
+    if (stroke != DanmakuStroke.NONE) {
+        val shadow = stroke.shadow?.let { Shadow(Color.Black.copy(alpha = it.alpha), Offset(it.dx.dp.toPx(), it.dy.dp.toPx()), it.blur.dp.toPx()) }
+        drawText(
+            layout, Color.Black.copy(alpha = stroke.inkAlpha), topLeft, shadow = shadow ?: Shadow.None,
+            drawStyle = Stroke(stroke.outlineDp.dp.toPx() * 2, join = StrokeJoin.Round),
+        )
+    }
+    drawText(layout, color, topLeft, shadow = Shadow.None, drawStyle = Fill)
+}
+
+/**
  * Canvas danmaku in the top [TvSettings.danmakuArea] of the video; only draw invalidates per frame.
  * [paused] holds the bullets still.
  */
@@ -409,10 +429,12 @@ fun DanmakuLayer(
         }
     }
     val baseSp = danmakuBaseSp(LocalIsTv.current) * settings.danmakuFontScale
-    val opacity = settings.danmakuOpacity
     // Each bullet is laid out once while it is on screen; frames only move it.
-    val layouts = remember(baseSp, opacity, LocalDensity.current) { HashMap<Bullet, TextLayoutResult>() }
-    Canvas(modifier.fillMaxWidth().fillMaxHeight(settings.danmakuArea).clipToBounds().testTag(DANMAKU_LAYER_TAG)) {
+    val layouts = remember(baseSp, LocalDensity.current) { HashMap<Bullet, TextLayoutResult>() }
+    Canvas(
+        modifier.fillMaxWidth().fillMaxHeight(settings.danmakuArea)
+            .graphicsLayer { alpha = settings.danmakuOpacity; clip = true }.testTag(DANMAKU_LAYER_TAG),
+    ) {
         val lineH = baseSp.sp.toPx() * 1.45f
         pb.danmaku.laneCount = danmakuLanes(size.height, lineH, settings.danmakuLines)
         if (layouts.size > bullets.size) layouts.keys.retainAll(bullets.toHashSet())
@@ -421,10 +443,8 @@ fun DanmakuLayer(
                 measurer.measure(
                     b.text,
                     TextStyle(
-                        color = Color(b.color).copy(alpha = opacity),
                         fontSize = (baseSp * (b.size / 25f).coerceIn(0.7f, 1.6f)).sp,
                         fontWeight = FontWeight.Medium,
-                        shadow = Shadow(Color.Black.copy(alpha = 0.85f), Offset(1.5f, 1.5f), 3f),
                     ),
                 )
             }
@@ -433,7 +453,7 @@ fun DanmakuLayer(
                 BulletKind.SCROLL -> size.width - (now - b.startMs).toFloat() / pb.danmaku.scrollMs * (size.width + w)
                 else -> (size.width - w) / 2f
             }
-            drawText(layout, topLeft = Offset(x, b.lane * lineH))
+            drawDanmaku(layout, Color(b.color), settings.danmakuStroke, Offset(x, b.lane * lineH))
         }
     }
 }

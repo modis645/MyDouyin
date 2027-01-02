@@ -1311,6 +1311,8 @@ struct CoreSettings: Codable, Sendable, Hashable {
     @Lenient var danmakuDensity: Double = 1
     @Lenient var danmakuSize: Double = 1
     @Lenient var danmakuOpacity: Double = 0.85
+    /// A `DanmakuStroke`.
+    @Lenient var danmakuStroke: String = DanmakuStroke.thick.rawValue
     @Lenient var danmakuArea: Double = 0.35
     @Lenient var danmakuBehindHeader: Bool = false
     @Lenient var showAINotice: Bool = false

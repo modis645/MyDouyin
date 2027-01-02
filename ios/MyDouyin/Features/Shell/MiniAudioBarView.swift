@@ -334,6 +334,10 @@ final class UnifiedBottomDockView: UIView {
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: 31).cgPath
     }
 
+    func showTabs(_ tabs: [AppTab]) {
+        for (tab, button) in tabButtons { button.isHidden = !tabs.contains(tab) }
+    }
+
     func setMineTitle(_ title: String) {
         tabButtons[.mine]?.setTitle(title)
     }

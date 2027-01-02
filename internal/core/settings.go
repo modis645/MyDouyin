@@ -69,6 +69,10 @@ var youtubeQualities = []int{0, 2160, 1440, 1080, 720, 480, 360, 240, 144}
 // maxDanmakuLines bounds Settings.DanmakuLines; the TV offers 2 to 6 (#748).
 const maxDanmakuLines = 12
 
+// danmakuStrokes are what DanmakuStroke takes, the desktop's 描边 choices:
+// 重墨, 描边, 45°投影 and 无 (#2115).
+var danmakuStrokes = []string{"thick", "thin", "shadow", "none"}
+
 // Settings are the TV's own (GET/PUT /api/v1/settings).
 type Settings struct {
 	Theme             string   `json:"theme"` // dark oled
@@ -81,8 +85,9 @@ type Settings struct {
 	DanmakuDensity    float64  `json:"danmakuDensity"` // 0..1 share of comments shown
 	DanmakuSize       float64  `json:"danmakuSize"`    // scale, 1 standard
 	DanmakuOpacity    float64  `json:"danmakuOpacity"`
-	DanmakuArea       float64  `json:"danmakuArea"`  // share of the screen's height from the top
-	DanmakuLines      int      `json:"danmakuLines"` // most rows within the area; 0 fills it
+	DanmakuArea       float64  `json:"danmakuArea"`   // share of the screen's height from the top
+	DanmakuLines      int      `json:"danmakuLines"`  // most rows within the area; 0 fills it
+	DanmakuStroke     string   `json:"danmakuStroke"` // one of danmakuStrokes, the desktop's name for it
 	DanmakuBlock      []string `json:"danmakuBlock"`
 	Subtitles         bool     `json:"subtitles"`
 	SubtitleBilingual bool     `json:"subtitleBilingual"`
@@ -220,7 +225,7 @@ func (f DouyinFilter) rejects(v dy.Video) bool {
 
 var defaultSettings = Settings{
 	Theme: "dark", AutoNext: true, Danmaku: true, DanmakuDensity: 1, DanmakuSize: 1,
-	DanmakuOpacity: 0.85, DanmakuArea: 0.35, Subtitles: true, SubtitleBilingual: true,
+	DanmakuOpacity: 0.85, DanmakuArea: 0.35, DanmakuStroke: danmakuStrokes[0], Subtitles: true, SubtitleBilingual: true,
 	SubtitleSize: 1, ShortVideoScale: VideoScaleFitCenter, SkipIntroOutro: true, LoudnessNorm: true,
 	DefaultSpeed: 1, DefaultMode: ModeTVBox, TikTokRegion: "US",
 	TapToPause: TapToPauseDouble, DoubleTapLike: true, DoubleTapSeek: true, YouTubeSignedPlay: true,
@@ -258,6 +263,9 @@ func openSettings(path string) *settingsStore {
 	}
 	if !validShortVideoScale(st.s.ShortVideoScale) {
 		st.s.ShortVideoScale = defaultSettings.ShortVideoScale
+	}
+	if !slices.Contains(danmakuStrokes, st.s.DanmakuStroke) {
+		st.s.DanmakuStroke = defaultSettings.DanmakuStroke
 	}
 	if !validTapToPause(st.s.TapToPause) {
 		st.s.TapToPause = defaultSettings.TapToPause
@@ -434,6 +442,11 @@ func (st *settingsStore) patch(patch []byte, replaceSponsorPolicy bool) (old, cu
 	}
 	if next.DanmakuLines < 0 || next.DanmakuLines > maxDanmakuLines {
 		return old, old, errBadRequest("弹幕行数超出范围")
+	}
+	if next.DanmakuStroke == "" {
+		next.DanmakuStroke = defaultSettings.DanmakuStroke
+	} else if !slices.Contains(danmakuStrokes, next.DanmakuStroke) {
+		return old, old, errBadRequest("未知弹幕描边：" + next.DanmakuStroke)
 	}
 	if !slices.Contains(youtubeQualities, next.YouTubeQuality) {
 		return old, old, errBadRequest("未知 YouTube 画质")
