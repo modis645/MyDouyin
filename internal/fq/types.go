@@ -203,6 +203,7 @@ type BookSummary struct {
 	Author         string    `json:"author,omitempty"`
 	Abstract       string    `json:"abstract,omitempty"`
 	Category       string    `json:"category,omitempty"`
+	CategoryTags   string    `json:"-"`
 	CreationStatus string    `json:"creation_status,omitempty"`
 	Genre          string    `json:"genre,omitempty"`
 	CoverURL       string    `json:"cover_url,omitempty"`

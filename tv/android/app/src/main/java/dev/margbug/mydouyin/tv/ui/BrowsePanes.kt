@@ -707,6 +707,15 @@ private fun GridFeed(
         }
         // A page left with less than a row once live rooms and 图文 are dropped fetches the next
         // at once: a TV loads more only as focus nears the end, which one card never asks for (#377).
+        if (mode == Mode.FANQIE && tab.id == "discover" && page.hasMore && items.isEmpty()) {
+            if (state.loadingMore) StatusMessage("加载中…")
+            else StatusMessage(
+                state.loadMoreError?.message ?: "这几页暂无符合条件的书籍",
+                actionLabel = if (state.loadMoreError == null) "继续查找" else "重试",
+                onAction = { vm.loadMore(mode, tab.id) },
+            )
+            return@Column
+        }
         if (page.hasMore && items.size < 6) LaunchedEffect(key, page.nextCursor) { vm.loadMore(mode, tab.id) }
         if (items.isEmpty()) {
             if (vm.supportsComicSources(mode)) {
@@ -827,6 +836,7 @@ internal fun gridEmptyState(
     filter: Map<String, String>,
     fanqieSignedIn: Boolean,
 ): GridEmptyState {
+    if (mode == Mode.FANQIE && tabId == "discover") return GridEmptyState("暂无符合条件的书籍")
     if (mode == Mode.FANQIE && tabId == "shelf") {
         val comic = filter["kind"] == "comic"
         return when {

@@ -1473,6 +1473,7 @@ class AppViewModel internal constructor(
      */
     private fun fetchPastFilteredPage(key: String, page: List<MediaCard>) {
         if (page.isEmpty()) {
+            if (key == feedKey(Mode.FANQIE, "discover")) return
             // The core read several pages on and its filters emptied each (#1479): say so, or 推荐 only seems stuck.
             if (feeds[key]?.load?.valueOrNull?.hasMore == true) {
                 val advice = if (key.startsWith("${Mode.DOUYIN.id}/")) "减少屏蔽关键词" else "放宽筛选条件"

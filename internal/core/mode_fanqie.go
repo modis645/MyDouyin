@@ -497,7 +497,7 @@ func (f *fanqieMode) discoverFilters(cats []fq.FilterOption, upstream []fq.Filte
 	seenKeys := map[string]bool{"gender": true, "category": true}
 	for _, g := range upstream {
 		k := strings.TrimSpace(g.Key)
-		if k == fqBookStatus {
+		if k == fqBookStatus || k == "creation_status" {
 			k = "status"
 		}
 		if k == "" || seenKeys[k] || len(g.Options) == 0 {
@@ -509,7 +509,7 @@ func (f *fanqieMode) discoverFilters(cats []fq.FilterOption, upstream []fq.Filte
 				continue
 			}
 			v := strings.TrimSpace(o.Value)
-			if k == "status" && v == "2" {
+			if k == "status" && (v == "2" || v == "-1") {
 				v = "" // 全部, as 推荐's
 			}
 			opts = append(opts, FilterOption{Value: v, Label: strings.TrimSpace(o.Name)})
@@ -565,6 +565,9 @@ func (f *fanqieMode) discoverFeed(ctx context.Context, q FeedQuery) (FeedPage, e
 		q.Cursor = page.NextCursor
 		more, _, err := f.discoverPage(ctx, q, cats)
 		if err != nil {
+			if len(page.Items) == 0 {
+				return FeedPage{}, err
+			}
 			break // NextCursor still reads that page
 		}
 		page.Items = prependUniqueCards(page.Items, more.Items) // pages repeat books
@@ -607,11 +610,18 @@ func (f *fanqieMode) discoverPage(ctx context.Context, q FeedQuery, cats []fq.Fi
 	} else {
 		// A category's front page can include recommendations. Use its filtered
 		// landing list from the first page on, including when no tab is picked.
-		if category == "" && len(cats) > 0 {
-			category = cats[0].Value
-		}
-		if statusFilter != "" {
-			upstreamFilters[fqBookStatus] = statusFilter
+		if category == "" {
+			category = fq.AllCategoriesID
+			upstreamFilters["creation_status"] = statusFilter
+		} else {
+			// category_id supplies the filter menu. Without a sub_category_id
+			// the rows are site-wide recommendations, even on a named category.
+			if tag := upstreamFilters["sub_category"]; tag == "" || tag == "0" {
+				upstreamFilters["sub_category"] = category
+			}
+			if statusFilter != "" {
+				upstreamFilters[fqBookStatus] = statusFilter
+			}
 		}
 		pg, err := f.svc.CategoryLanding(ctx, category, gender, upstreamFilters, q.Cursor)
 		if err != nil {
@@ -622,13 +632,14 @@ func (f *fanqieMode) discoverPage(ctx context.Context, q FeedQuery, cats []fq.Fi
 		if pg.HasMore && pg.NextOffset > 0 && strconv.Itoa(pg.NextOffset) != q.Cursor {
 			nextCursor = strconv.Itoa(pg.NextOffset)
 		}
+		catName = pg.CategoryName
 		for _, c := range cats {
 			if c.Value == category {
 				catName = c.Name
 				break
 			}
 		}
-		if tag := upstreamFilters["sub_category"]; tag != "" {
+		if tag := q.Filter.Get("sub_category"); tag != "" && tag != "0" {
 			for _, group := range pg.Filters {
 				if group.Key != "sub_category" {
 					continue
@@ -660,7 +671,7 @@ func fqFilterSummaries(items []fq.BookSummary, catName, tagName, statusFilter, s
 	out := make([]fq.BookSummary, 0, len(items))
 	for _, b := range items {
 		if catName != "" || tagName != "" {
-			tags := fqBookTags(b.Category)
+			tags := fqBookTags(b.Category + "," + b.CategoryTags)
 			if (catName != "" && !slices.Contains(tags, catName)) || (tagName != "" && !slices.Contains(tags, tagName)) {
 				continue
 			}

@@ -60,12 +60,11 @@ func NormalizeBookScore(raw string) string {
 }
 
 // bookMarks is what Fanqie's lists say of a book that openhongguo's summary
-// leaves out: its rating and creation_status (0 finished, 1 ongoing, #1718).
-type bookMarks struct{ score, status string }
+// leaves out: rating, creation_status (0 finished, 1 ongoing) and full category tags.
+type bookMarks struct{ score, status, tags string }
 
 // extractRawBookMarks scans a Fanqie/OHG JSON payload for book objects
-// carrying a book identifier (book_id / bookId / series_id) and a valid
-// numeric rating in "score", or a "creation_status".
+// carrying a book identifier and metadata missing from the SDK summary.
 func extractRawBookMarks(body []byte, dst map[string]bookMarks) {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
@@ -88,7 +87,11 @@ func walkRawBookMarks(v any, dst map[string]bookMarks, depth int) {
 			jsonScalarString(x["series_id"]),
 			jsonScalarString(x["seriesId"]),
 		)
-		marks := bookMarks{NormalizeBookScore(jsonScalarString(x["score"])), jsonScalarString(x["creation_status"])}
+		marks := bookMarks{
+			score:  NormalizeBookScore(jsonScalarString(x["score"])),
+			status: jsonScalarString(x["creation_status"]),
+			tags:   strings.Trim(jsonScalarString(x["tags"])+","+jsonScalarString(x["complete_category"]), ","),
+		}
 		if id != "" && marks != (bookMarks{}) {
 			dst[id] = marks.or(dst[id])
 		}
@@ -110,7 +113,7 @@ func walkRawBookMarks(v any, dst map[string]bookMarks, depth int) {
 
 // or is m with what it lacks taken from old.
 func (m bookMarks) or(old bookMarks) bookMarks {
-	return bookMarks{firstNonEmpty(m.score, old.score), firstNonEmpty(m.status, old.status)}
+	return bookMarks{firstNonEmpty(m.score, old.score), firstNonEmpty(m.status, old.status), firstNonEmpty(m.tags, old.tags)}
 }
 
 func jsonScalarString(v any) string {

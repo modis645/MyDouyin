@@ -121,7 +121,8 @@ func (t *ohgMarksSnifferTransport) Do(ctx context.Context, req *sdk.Request) (*s
 	if err != nil || resp == nil || resp.StatusCode != http.StatusOK || len(resp.Body) == 0 || t.onMarks == nil {
 		return resp, err
 	}
-	if bytes.Contains(resp.Body, []byte(`"score"`)) || bytes.Contains(resp.Body, []byte(`"creation_status"`)) {
+	if bytes.Contains(resp.Body, []byte(`"score"`)) || bytes.Contains(resp.Body, []byte(`"creation_status"`)) ||
+		bytes.Contains(resp.Body, []byte(`"tags"`)) || bytes.Contains(resp.Body, []byte(`"complete_category"`)) {
 		extracted := make(map[string]bookMarks)
 		extractRawBookMarks(resp.Body, extracted)
 		if len(extracted) > 0 {
@@ -376,6 +377,7 @@ func (o *OHGCatalog) mapOHGSummary(s model.SeriesSummary) BookSummary {
 		Author:         StripHTMLText(s.Author),
 		Abstract:       StripHTMLText(s.Description),
 		Category:       StripHTMLText(s.Category),
+		CategoryTags:   marks.tags,
 		CoverURL:       strings.TrimSpace(s.CoverURL),
 		CoverExpiresAt: s.CoverExpiresAt,
 		CreationStatus: marks.status,

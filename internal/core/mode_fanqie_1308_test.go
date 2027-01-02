@@ -86,13 +86,16 @@ func TestFanqieDiscoverFiltersCategoryRoutingAndSearchTags1308(t *testing.T) {
 			seenLandingCat = u.Query().Get("category_id")
 			seenLandingGender = u.Query().Get("query_gender")
 			seenLandingStatus = u.Query().Get("book_status")
+			if seenLandingCat == "7" && u.Query().Get("sub_category_id") != "7" {
+				t.Error("category-only request would return unrelated recommendations")
+			}
 			if seenLandingCat == "1141" {
 				if u.Query().Get("sub_category_id") != "42" {
 					t.Errorf("missing tag: %v", u.Query())
 				}
-				return &sdk.Response{StatusCode: 200, Body: []byte(`{"code":0,"data":{"category":{"id":1141,"name":"西方奇幻"},"rule":{"sub_category":[{"name":"魔法","value":"42"}]},"book_info":[{"book_id":"1","book_name":"巫师","category":"西方奇幻/魔法"},{"book_id":"2","book_name":"都市","category":"都市/魔法"},{"book_id":"3","book_name":"剑士","category":"西方奇幻/剑术"}]}}`)}, nil
+				return &sdk.Response{StatusCode: 200, Body: []byte(`{"code":0,"data":{"category":{"id":1141,"name":"西方奇幻"},"rule":{"sub_category":[{"name":"魔法","value":"42"}]},"book_info":[{"book_id":"1","book_name":"巫师","category":"传统玄幻","tags":"传统玄幻,魔法","complete_category":"男生/西方奇幻"},{"book_id":"2","book_name":"都市","category":"都市/魔法"},{"book_id":"3","book_name":"剑士","category":"西方奇幻/剑术"}]}}`)}, nil
 			}
-			return &sdk.Response{StatusCode: 200, Body: fmt.Appendf(nil, `{"code":0,"message":"SUCCESS","data":{"offset":%d,"has_more":true,"category":{"id":7,"name":"玄幻","description":""},"rule":{"book_status":[{"name":"全部","value":"2"},{"name":"完结","value":"0"}]},"book_info":[{"book_id":"9001","book_name":"玄幻分类书","author":"玄幻作者","category":"玄幻","score":"9.5","word_number":"800000","thumb_url":"https://p3-reading-sign.fqnovelpic.com/c.jpg"}]}}`, adaptAtoi(u.Query().Get("offset"))+10)}, nil
+			return &sdk.Response{StatusCode: 200, Body: fmt.Appendf(nil, `{"code":0,"message":"SUCCESS","data":{"offset":%d,"has_more":true,"category":{"id":7,"name":"玄幻","description":""},"rule":{"book_status":[{"name":"全部","value":"2"},{"name":"完结","value":"0"}]},"book_info":[{"book_id":"9001","book_name":"玄幻分类书","author":"玄幻作者","category":"传统玄幻","tags":"传统玄幻,玄幻,无敌,架空,东方玄幻,打脸","score":"9.5","word_number":"800000","thumb_url":"https://p3-reading-sign.fqnovelpic.com/c.jpg"}]}}`, adaptAtoi(u.Query().Get("offset"))+10)}, nil
 		default:
 			return &sdk.Response{StatusCode: 404, Body: []byte(`{}`)}, nil
 		}

@@ -12,6 +12,11 @@ import org.junit.Test
 
 class FanqieComicShelfTest {
     @Test
+    fun filteredDiscoverCanBeEmpty() {
+        assertEquals("暂无符合条件的书籍", gridEmptyState(Mode.FANQIE, "discover", mapOf("category" to "7"), false).message)
+    }
+
+    @Test
     fun fanqieShelfEmptyStateDistinguishesComicAndNovelByLoginState() {
         val comicSignedOut = gridEmptyState(Mode.FANQIE, "shelf", mapOf("kind" to "comic"), fanqieSignedIn = false)
         assertEquals("还没有同步番茄漫剧收藏。登录番茄小说账号可同步云端漫剧收藏。", comicSignedOut.message)
