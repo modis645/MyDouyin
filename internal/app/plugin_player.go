@@ -2579,15 +2579,44 @@ func (a *app) pluginHandoffFor(p *pluginApp) {
 	if p.inst != nil {
 		mc = p.inst.MediaClient()
 	}
-	a.extHandoff(extStream{
+	s := extStream{
 		url:   streamURL,
 		opts:  media.StreamOptions{Headers: headers, Client: mc, FilterAds: !pl.isLive(), ResponseTransform: pl.activeTransform},
 		title: title,
 		at:    pl.at(),
-	}, func() {
+	}
+	if !pl.isLive() && p.inst != nil {
+		s.playlist = a.pluginExtSeries(p, pl)
+	}
+	a.extHandoff(s, func() {
 		if !pl.paused {
 			a.pluginTogglePlayFor(p)
 		}
+	})
+}
+
+// pluginExtSeries is the work's episodes but those locked, for 外部播放, each on
+// the line playing where it has it.
+func (a *app) pluginExtSeries(p *pluginApp, pl *pluginPlayer) *extPlaylist {
+	inst, provider := p.inst, pl.wantProviderID
+	work := pluginFirstNonEmpty(pl.detail.Card.Title, pl.card.Title, pl.card.ID)
+	var titles, tokens []string
+	start := -1
+	for i, ep := range pl.episodes {
+		if i == pl.epIdx {
+			start = len(tokens)
+		} else if ep.Locked || strings.TrimSpace(ep.Token) == "" {
+			continue
+		}
+		titles = append(titles, strings.TrimSpace(work+" "+plugin.EpisodeTitle(work, pluginEpisodeLabel(ep, i))))
+		tokens = append(tokens, strings.TrimSpace(ep.Token))
+	}
+	return a.extSeries(titles, start, func(ctx context.Context, i int) (extStream, error) {
+		st, err := inst.ResolvePlayable(ctx, tokens[i], provider)
+		if err == nil && strings.TrimSpace(st.StreamURL) == "" {
+			err = errors.New("未解析到有效视频流地址")
+		}
+		return extStream{url: st.StreamURL, opts: media.StreamOptions{Headers: st.Headers, Client: inst.MediaClient(), FilterAds: true, ResponseTransform: st.EffectiveMediaTransform()}}, err
 	})
 }
 

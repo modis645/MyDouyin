@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -19,6 +21,7 @@ import (
 	"douyin/internal/dy"
 	"douyin/internal/hg"
 	"douyin/internal/media"
+	"douyin/internal/rr"
 	"douyin/internal/tvbox"
 )
 
@@ -268,10 +271,22 @@ type extStream struct {
 	playlist *extPlaylist
 }
 
+// extPlaylist is the series s is an episode of, at start. Its other episodes
+// are resolved as the player reaches them.
 type extPlaylist struct {
 	titles  []string
 	start   int
 	resolve func(context.Context, int) (extStream, error)
+}
+
+// extSeries is the list handed over with an episode, nil for a single one or a
+// program picked by hand that may not read a playlist (#2113).
+func (a *app) extSeries(titles []string, start int, resolve func(context.Context, int) (extStream, error)) *extPlaylist {
+	p, _ := a.extPlayer()
+	if len(titles) < 2 || start < 0 || start >= len(titles) || p.Kind() == "" && p.ID != "iina" {
+		return nil
+	}
+	return &extPlaylist{titles: titles, start: start, resolve: resolve}
 }
 
 // extHandoffTimeout bounds getting the stream ready for the player: YouTube
@@ -308,48 +323,12 @@ func (a *app) extHandoff(s extStream, pause func()) {
 	a.toast = "正在交给 " + player.Name + "…"
 	a.ext.handing = true
 	go func() {
-		var (
-			u       string
-			release func()
-			err     error
-		)
-		if list := s.playlist; list != nil {
-			var urls media.PlaylistURLs
-			urls, release, err = media.ExposePlaylist(list.titles, list.start, s.at, func(ctx context.Context, i int) (string, func(), error) {
-				ctx, cancel := context.WithTimeout(ctx, extHandoffTimeout)
-				defer cancel()
-				ep, err := list.resolve(ctx, i)
-				if err != nil {
-					return "", nil, err
-				}
-				return expose(ctx, ep.url, ep.opts, true)
-			})
-			switch player.Kind() {
-			case "mpv":
-				u = urls.Current
-				player.MPVPlaylist = &tvbox.MPVPlaylist{Before: urls.Before, After: urls.After, Index: list.start, StartSec: int(s.at / time.Second)}
-			case "potplayer":
-				// PotPlayer drops /seek for a playlist, and plays nothing when it
-				// cannot read one: the episode goes first, on its own (#1401).
-				u = urls.Current
-				player.Args = append([]string{urls.After}, player.Args...)
-			default:
-				u, s.title = urls.FromCurrent, ""
-			}
-		} else if s.direct {
-			u = s.url
-		} else {
-			ctx, cancel := context.WithTimeout(context.Background(), extHandoffTimeout)
-			if s.upgrade != nil {
-				if up, opts, ok := s.upgrade(ctx); ok {
-					s.url, s.opts = up, opts
-				}
-			}
-			u, release, err = expose(ctx, s.url, s.opts, !s.live)
-			cancel()
+		u, release, err := s.url, func() {}, error(nil)
+		if !s.direct {
+			u, release, err = extOpen(expose, &player, &s)
 		}
 		if err == nil {
-			if err = launch(player, u, s.title, nil); err != nil && release != nil {
+			if err = launch(player, u, s.title, nil); err != nil {
 				release()
 			}
 			log.Printf("external player: %s started, series=%v err=%v", player.Name, s.playlist != nil, err)
@@ -367,6 +346,60 @@ func (a *app) extHandoff(s extStream, pause func()) {
 			a.toast = "已用 " + player.Name + " 打开"
 		})
 	}()
+}
+
+// extOpen puts s behind the loopback proxy: the address player opens, and what
+// lets its routes go. The episode at hand is opened at once, so that one that
+// does not open is said; the rest of its series as the player gets there.
+func extOpen(expose func(context.Context, string, media.StreamOptions, bool) (string, func(), error), player *tvbox.ExternalPlayer, s *extStream) (string, func(), error) {
+	ctx, cancel := context.WithTimeout(context.Background(), extHandoffTimeout)
+	defer cancel()
+	if s.upgrade != nil {
+		if up, opts, ok := s.upgrade(ctx); ok {
+			s.url, s.opts = up, opts
+		}
+	}
+	u, closeStream, err := expose(ctx, s.url, s.opts, !s.live)
+	list := s.playlist
+	if err != nil || list == nil {
+		return u, closeStream, err
+	}
+	closeStream = sync.OnceFunc(closeStream)
+	var handed atomic.Bool
+	urls, closeList, err := media.ExposePlaylist(list.titles, list.start, s.at, func(ctx context.Context, i int) (string, func(), error) {
+		if i == list.start && !handed.Swap(true) {
+			return u, closeStream, nil
+		}
+		ctx, cancel := context.WithTimeout(ctx, extHandoffTimeout)
+		defer cancel()
+		ep, err := list.resolve(ctx, i)
+		if err != nil {
+			return "", nil, err
+		}
+		return expose(ctx, ep.url, ep.opts, true)
+	})
+	if err != nil {
+		closeStream()
+		return "", nil, err
+	}
+	release := func() {
+		closeList()
+		closeStream()
+	}
+	switch player.Kind() {
+	case "mpv":
+		player.MPVPlaylist = &tvbox.MPVPlaylist{Before: urls.Before, After: urls.After, Index: list.start, StartSec: int(s.at / time.Second)}
+		return urls.Current, release, nil
+	case "potplayer":
+		// PotPlayer drops /seek for a playlist, and plays nothing when it
+		// cannot read one: the episode goes first, on its own (#1401).
+		if urls.After != "" {
+			player.Args = append([]string{urls.After}, player.Args...)
+		}
+		return urls.Current, release, nil
+	}
+	s.title = ""
+	return urls.FromCurrent, release, nil
 }
 
 func dyHandoffTitle(v dy.Video) string {
@@ -596,15 +629,18 @@ func (a *app) hgHandoff() {
 				titles[i] = fmt.Sprintf("%s 第%d集", hp.series.Title, hp.episodeNumber(i))
 			}
 			s.playlist = &extPlaylist{titles: titles, start: start, resolve: func(ctx context.Context, i int) (extStream, error) {
-				if i == start && !hg.IsExpired(pb, time.Now()) {
-					return hgExternalStream(pb, quality, svc.MediaClient())
-				}
 				ep, err := svc.ResolvePlayback(ctx, eps[i].ID)
 				if err != nil {
 					return extStream{}, err
 				}
 				return hgExternalStream(ep, quality, svc.MediaClient())
 			}}
+			if hg.IsExpired(pb, time.Now()) {
+				s.upgrade = func(ctx context.Context) (string, media.StreamOptions, bool) {
+					now, err := s.playlist.resolve(ctx, start)
+					return now.url, now.opts, err == nil
+				}
+			}
 		}
 	}
 	a.extHandoff(s, func() {
@@ -639,50 +675,102 @@ func biliExtSource(pb bili.Playback, client *http.Client) (string, media.StreamO
 	return u, opts
 }
 
-// biliHandoff hands the B 站 video over in the quality it plays: its DASH
-// tracks, else the single file it fell back to. Where the built-in player
-// shows SDR only (#334), a 大会员 on 自动 or 4K gets 真彩 HDR instead
-// when the video has it; a lower quality picked by hand stays as picked.
-func (a *app) biliHandoff() {
-	b := a.bili
-	if b == nil || b.svc == nil || b.player == nil {
-		return
+// biliExtEpisode is one of the videos 外部播放 plays through.
+type biliExtEpisode struct {
+	title, bvid string
+	epID, cid   int64
+}
+
+// extEpisodes are what plays in turn with bp's video, and which it is: the
+// season's episodes, or the video's parts in their place in its 合集.
+func (bp *biliPlayer) extEpisodes() (eps []biliExtEpisode, cur int) {
+	if _, ok := bp.currentPGCEpisode(); ok {
+		title := biliFirstNonEmpty(bp.pgc.Title, bp.video.Title)
+		for _, ep := range bp.pgc.Episodes {
+			eps = append(eps, biliExtEpisode{strings.TrimSpace(title + " " + biliFirstNonEmpty(ep.LongTitle, ep.Title)), ep.BVID, ep.EPID, ep.CID})
+		}
+		return eps, bp.pgcEpIdx
 	}
-	bp := b.player
-	if bp.pl.vp == nil {
-		a.toast = "视频还没开始播放，等它开始播放后再试"
-		return
-	}
-	pb, client := bp.pb, b.svc.MediaClient()
-	s := extStream{title: bp.video.Title, at: bp.at()}
-	s.url, s.opts = biliExtSource(pb, client)
-	var epID int64
-	if ep, ok := bp.currentPGCEpisode(); ok {
-		epID = ep.EPID
-		s.title = strings.TrimSpace(biliFirstNonEmpty(bp.pgc.Title, bp.video.Title) + " " + biliFirstNonEmpty(ep.LongTitle, ep.Title))
-	} else if pg, ok := bp.currentPart(); ok && len(bp.detail.Pages) > 1 {
-		s.title += " " + pg.Part
-	}
-	src, ok := b.svc.(biliHDRSource)
-	if ok && src.SDROnly() && b.svc.LoggedIn() && b.svc.CurrentAccount().IsVIP() &&
-		(bp.wantQN == 0 || bp.wantQN >= 120) && pb.Quality != 125 && pb.Quality != 126 {
-		bvid, cid := bp.video.BVID, pb.CID
-		s.upgrade = func(ctx context.Context) (string, media.StreamOptions, bool) {
-			ctx, cancel := context.WithTimeout(ctx, biliHDRTimeout)
-			defer cancel()
-			hdr, err := src.HDRPlayURL(ctx, bvid, epID, cid)
-			if err != nil {
-				log.Printf("bilibili: %s hands over qn=%d, no HDR: %v", bvid, pb.Quality, err)
-				return "", media.StreamOptions{}, false
-			}
-			log.Printf("bilibili: %s hands over qn=%d %s", bvid, hdr.Quality, hdr.DASH.Video.Codecs)
-			u, opts := biliExtSource(hdr, client)
-			return u, opts, true
+	this := []biliExtEpisode{{bp.video.Title, bp.video.BVID, 0, bp.currentCID()}}
+	part := 0
+	if _, ok := bp.currentPart(); ok && len(bp.detail.Pages) > 1 {
+		this, part = nil, bp.partIdx
+		for _, pg := range bp.detail.Pages {
+			this = append(this, biliExtEpisode{bp.video.Title + " " + pg.Part, bp.video.BVID, 0, pg.CID})
 		}
 	}
+	at := bp.seasonEpIndex()
+	if at < 0 {
+		return this, part
+	}
+	for i, ep := range bp.detail.Season.Episodes {
+		switch {
+		case i == at:
+			cur = len(eps) + part
+			eps = append(eps, this...)
+		case ep.BVID != bp.video.BVID:
+			eps = append(eps, biliExtEpisode{ep.Title, ep.BVID, 0, ep.CID})
+		}
+	}
+	return eps, cur
+}
+
+// biliHandoffFor hands bp's video over in the quality it plays: its DASH
+// tracks, else the single file it fell back to, with the episodes, parts or
+// 合集 it is one of. Where the built-in player shows SDR only (#334), a 大会员
+// on 自动 or 4K gets 真彩 HDR instead when the video has it; a lower quality
+// picked by hand stays as picked.
+func (a *app) biliHandoffFor(bp *biliPlayer) {
+	b := a.bili
+	if b == nil || b.svc == nil || bp == nil {
+		return
+	}
+	if bp.pl.vp == nil {
+		a.biliNotify(bp, "视频还没开始播放，等它开始播放后再试")
+		return
+	}
+	client := b.svc.MediaClient()
+	src, ok := b.svc.(biliHDRSource)
+	wantHDR := ok && src.SDROnly() && b.svc.LoggedIn() && b.svc.CurrentAccount().IsVIP() && (bp.wantQN == 0 || bp.wantQN >= 120)
+	hdr := func(ctx context.Context, e biliExtEpisode, pb bili.Playback) (string, media.StreamOptions, bool) {
+		if !wantHDR || pb.Quality == 125 || pb.Quality == 126 {
+			return "", media.StreamOptions{}, false
+		}
+		ctx, cancel := context.WithTimeout(ctx, biliHDRTimeout)
+		defer cancel()
+		up, err := src.HDRPlayURL(ctx, e.bvid, e.epID, e.cid)
+		if err != nil {
+			log.Printf("bilibili: %s hands over qn=%d, no HDR: %v", e.bvid, pb.Quality, err)
+			return "", media.StreamOptions{}, false
+		}
+		log.Printf("bilibili: %s hands over qn=%d %s", e.bvid, up.Quality, up.DASH.Video.Codecs)
+		u, opts := biliExtSource(up, client)
+		return u, opts, true
+	}
+	eps, cur := bp.extEpisodes()
+	now, pb, qn := eps[cur], bp.pb, bp.wantQN
+	now.bvid, now.cid = bp.video.BVID, pb.CID
+	s := extStream{title: now.title, at: bp.at(), upgrade: func(ctx context.Context) (string, media.StreamOptions, bool) { return hdr(ctx, now, pb) }}
+	s.url, s.opts = biliExtSource(pb, client)
+	titles := make([]string, len(eps))
+	playURL := make([]biliPlayURL, len(eps))
+	for i, e := range eps {
+		titles[i], playURL[i] = e.title, a.biliPlayURLFor(bp, e.bvid, e.epID, e.cid)
+	}
+	s.playlist = a.extSeries(titles, cur, func(ctx context.Context, i int) (extStream, error) {
+		pb, err := playURL[i](ctx, qn)
+		if err != nil {
+			return extStream{}, err
+		}
+		if u, opts, ok := hdr(ctx, eps[i], pb); ok {
+			return extStream{url: u, opts: opts}, nil
+		}
+		u, opts := biliExtSource(pb, client)
+		return extStream{url: u, opts: opts}, nil
+	})
 	a.extHandoff(s, func() {
 		if !bp.paused {
-			a.biliTogglePlay()
+			a.biliTogglePlayFor(bp)
 		}
 	})
 }
@@ -759,6 +847,21 @@ func (a *app) rrHandoff() {
 		s.title = strings.TrimSpace(s.title + " " + rp.trailerTitle)
 	case rp.currentEpisodeNo() > 0 && len(rp.detail.Episodes) > 1:
 		s.title += fmt.Sprintf(" 第%d集", rp.currentEpisodeNo())
+		if _, ok := rp.currentEpisode(); !ok {
+			break
+		}
+		svc, drama, eps, quality := r.svc, rp.drama, slices.Clone(rp.detail.Episodes), rrFirstNonEmpty(rp.wantQuality, rp.pb.Quality)
+		titles := make([]string, len(eps))
+		for i, ep := range eps {
+			titles[i] = fmt.Sprintf("%s 第%d集", drama.Title, onOff(ep.EpisodeNo > 0, ep.EpisodeNo, i+1))
+		}
+		s.playlist = a.extSeries(titles, rp.epIdx, func(ctx context.Context, i int) (extStream, error) {
+			pb, err := svc.ResolvePlay(ctx, drama.ID, rrFirstNonEmpty(eps[i].SID, eps[i].ID), quality, false)
+			if err == nil && pb.PlayRestricted > 1 {
+				err = rr.ErrPlayRestricted
+			}
+			return extStream{url: pb.URL, opts: media.StreamOptions{Headers: rrPlayerMergeHeaders(svc.MediaHeaders(), pb.Headers), Client: svc.MediaClient()}}, err
+		})
 	}
 	a.extHandoff(s, func() {
 		if !rp.paused {

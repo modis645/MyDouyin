@@ -1225,6 +1225,32 @@ func (a *app) biliLoadStream(bp *biliPlayer, cid int64, resume time.Duration) {
 	}
 }
 
+// biliPlayURLFor asks for a video's or an episode's (epID) streams with the
+// sound chosen in bp.
+func (a *app) biliPlayURLFor(bp *biliPlayer, bvid string, epID, cid int64) biliPlayURL {
+	svc := a.bili.svc
+	wantAudioQN, audioTier := bp.wantAudioQN, a.biliAudioQuality
+	if runtime.GOOS == "windows" && (audioTier == bili.AudioTierHighest || audioTier == bili.AudioTierFLAC) {
+		// The native Windows muxer rejects non-AAC tracks.
+		audioTier = bili.AudioTier192K
+	}
+	return func(ctx context.Context, qn int) (bili.Playback, error) {
+		ctx, cancel := context.WithTimeout(ctx, biliRequestTimeout)
+		defer cancel()
+		var pb bili.Playback
+		var err error
+		if epID > 0 {
+			pb, err = svc.PGCPlayURL(ctx, epID, cid, qn)
+		} else {
+			pb, err = svc.PlayURL(ctx, bvid, cid, qn)
+		}
+		if runtime.GOOS == "windows" {
+			pb.AcceptAudioQualities = slices.DeleteFunc(slices.Clone(pb.AcceptAudioQualities), func(o bili.QualityOption) bool { return o.QN == 30250 || o.QN == 30251 })
+		}
+		return pb.WithAudio(wantAudioQN, audioTier), err
+	}
+}
+
 func (a *app) biliLoadStreamMode(bp *biliPlayer, cid int64, resume time.Duration, audioOnly bool) {
 	b := a.bili
 	if b == nil || b.svc == nil || cid <= 0 {
@@ -1257,11 +1283,6 @@ func (a *app) biliLoadStreamMode(bp *biliPlayer, cid int64, resume time.Duration
 		bp.wantQN = a.biliStartQN(b)
 	}
 	qn := bp.wantQN
-	wantAudioQN, audioTier := bp.wantAudioQN, a.biliAudioQuality
-	if runtime.GOOS == "windows" && (audioTier == bili.AudioTierHighest || audioTier == bili.AudioTierFLAC) {
-		// The native Windows muxer rejects non-AAC tracks.
-		audioTier = bili.AudioTier192K
-	}
 	svc := b.svc
 	native := a.win != nil && media.NativeAvailable
 	openFn := a.biliStreamOpener(bvid)
@@ -1272,27 +1293,7 @@ func (a *app) biliLoadStreamMode(bp *biliPlayer, cid int64, resume time.Duration
 		accelize = a.biliAccelStart(bp)
 	}
 
-	fetchPlayURL := biliPlayURL(func(ctx context.Context, reqQN int) (bili.Playback, error) {
-		rctx, rcancel := context.WithTimeout(ctx, biliRequestTimeout)
-		defer rcancel()
-		var pb bili.Playback
-		var err error
-		if pgcEPID > 0 {
-			pb, err = svc.PGCPlayURL(rctx, pgcEPID, cid, reqQN)
-		} else {
-			pb, err = svc.PlayURL(rctx, bvid, cid, reqQN)
-		}
-		if runtime.GOOS == "windows" {
-			var playable []bili.QualityOption
-			for _, o := range pb.AcceptAudioQualities {
-				if o.QN != 30250 && o.QN != 30251 {
-					playable = append(playable, o)
-				}
-			}
-			pb.AcceptAudioQualities = playable
-		}
-		return pb.WithAudio(wantAudioQN, audioTier), err
-	})
+	fetchPlayURL := a.biliPlayURLFor(bp, bvid, pgcEPID, cid)
 	bp.playURL = fetchPlayURL
 
 	go func() {

@@ -24,6 +24,7 @@ import (
 	"douyin/internal/dy"
 	"douyin/internal/hg"
 	"douyin/internal/media"
+	"douyin/internal/plugin"
 	"douyin/internal/rr"
 	"douyin/internal/tvbox"
 	"douyin/internal/yt"
@@ -314,6 +315,89 @@ func wantMpv(t *testing.T, got []string, start, title, u string) {
 	}
 }
 
+// wantSeries is mpv started at an episode of two with the one after it
+// queued, which is only resolved as mpv gets there (#2113).
+func (h *handoffs) wantSeries(t *testing.T, args []string, start, title, next string) {
+	t.Helper()
+	after, _ := strings.CutPrefix(args[len(args)-1], "--playlist=")
+	if !slices.Contains(args, "--start="+start) || !slices.Contains(args, "--force-media-title="+title) {
+		t.Fatalf("mpv started with %q", args)
+	}
+	noFollow := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := noFollow.Get(after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	h.mu.Lock()
+	opened := len(h.calls)
+	h.mu.Unlock()
+	lines := strings.Split(strings.TrimSpace(string(list)), "\n")
+	if len(lines) != 3 || lines[1] != "#EXTINF:-1,"+next || opened != 1 {
+		t.Fatalf("queued %q with %d streams open", list, opened)
+	}
+	if res, err = noFollow.Get(lines[2]); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusTemporaryRedirect {
+		t.Fatalf("the next episode answers %d", res.StatusCode)
+	}
+}
+
+// B 站's parts play through into the rest of their 合集 in turn, and a season's
+// episodes by themselves (#2113).
+func TestBiliExtEpisodes2113(t *testing.T) {
+	t.Parallel()
+	titles := func(bp *biliPlayer) (out []string, cur int) {
+		eps, cur := bp.extEpisodes()
+		for _, e := range eps {
+			out = append(out, fmt.Sprintf("%s/%s/%d/%d", e.title, e.bvid, e.epID, e.cid))
+		}
+		return out, cur
+	}
+	bp := &biliPlayer{video: bili.Video{BVID: "B", Title: "乙"}, partIdx: 1, detail: bili.VideoDetail{
+		Pages:  []bili.Page{{CID: 21, Part: "上"}, {CID: 22, Part: "下"}},
+		Season: &bili.Season{Episodes: []bili.SeasonEpisode{{BVID: "A", CID: 1, Title: "甲"}, {BVID: "B", CID: 21, Title: "乙"}, {BVID: "C", CID: 3, Title: "丙"}}},
+	}}
+	if got, cur := titles(bp); cur != 2 || !slices.Equal(got, []string{"甲/A/0/1", "乙 上/B/0/21", "乙 下/B/0/22", "丙/C/0/3"}) {
+		t.Fatalf("%q at %d", got, cur)
+	}
+	bp = &biliPlayer{pgcEpIdx: 1, pgc: &bili.PGCSeason{Title: "番", Episodes: []bili.PGCEpisode{{EPID: 7, CID: 70, BVID: "X", LongTitle: "一"}, {EPID: 8, CID: 80, BVID: "Y", LongTitle: "二"}}}}
+	if got, cur := titles(bp); cur != 1 || !slices.Equal(got, []string{"番 一/X/7/70", "番 二/Y/8/80"}) {
+		t.Fatalf("%q at %d", got, cur)
+	}
+}
+
+// A plugin's work goes over without its locked episodes, each resolved on the
+// line playing (#2113).
+func TestPluginExtSeries2113(t *testing.T) {
+	t.Parallel()
+	a := &app{}
+	a.ext.players, a.ext.scanned = []tvbox.ExternalPlayer{{ID: "potplayer", Name: "PotPlayer"}}, true
+	pl := &pluginPlayer{card: plugin.CatalogCard{ID: "w", Title: "剧"}, epIdx: 2, wantProviderID: "hd", episodes: []plugin.EpisodeItem{
+		{Token: "t1", Number: 1}, {Token: "t2", Number: 2, Locked: true}, {Token: "t3", Number: 3}, {Token: "t4", Number: 4},
+	}}
+	list := a.pluginExtSeries(&pluginApp{inst: &extSeriesPlugin{}}, pl)
+	if list == nil || list.start != 1 || !slices.Equal(list.titles, []string{"剧 第1集", "剧 第3集", "剧 第4集"}) {
+		t.Fatalf("handed over %+v", list)
+	}
+	if s, err := list.resolve(t.Context(), 2); err != nil || s.url != "https://cdn.example/t4-hd.mp4" {
+		t.Fatalf("the last plays %q, %v", s.url, err)
+	}
+	a.ext.players = []tvbox.ExternalPlayer{{ID: "custom", Name: "Movist", Path: "/Applications/Movist.app"}}
+	if a.pluginExtSeries(&pluginApp{inst: &extSeriesPlugin{}}, pl) != nil {
+		t.Fatal("a program that may read no playlist got one")
+	}
+}
+
+type extSeriesPlugin struct{ plugin.BaseInstance }
+
+func (*extSeriesPlugin) ResolvePlayable(_ context.Context, token, provider string) (plugin.ResolvedStream, error) {
+	return plugin.ResolvedStream{StreamURL: "https://cdn.example/" + token + "-" + provider + ".mp4"}, nil
+}
+
 // #201: B 站's 外部播放 hands mpv the DASH tracks the built-in player plays,
 // with B 站's Referer, from where it got to, and pauses it; handing over
 // again lets the first loopback route go.
@@ -437,8 +521,8 @@ func TestBiliHandoffUpgradesToHDRWhereBuiltInIsSDROnly(t *testing.T) {
 			opened.at(0).setPos(30 * time.Second)
 			a.bili.player.wantQN = tc.wantQN
 
-			a.biliHandoff()
-			a.biliHandoff() // a double click, while HDR is on its way
+			a.biliHandoffFor(a.bili.player)
+			a.biliHandoffFor(a.bili.player) // a double click, while HDR is on its way
 			close(gate)
 			waitUntil(t, a, tt, "mpv launched", func() bool {
 				h.mu.Lock()
@@ -585,7 +669,7 @@ func TestRRHandoffHandsTheEpisodeWithItsHeaders(t *testing.T) {
 		resolvePlayFn: func(_ context.Context, dramaID, epSID, quality string, _ bool) (rr.Playback, error) {
 			return rr.Playback{
 				DramaID: dramaID, EpisodeSID: epSID, Quality: "HD", Duration: 45 * time.Minute,
-				URL:     "https://vod.rrys.example/" + dramaID + "/index.m3u8",
+				URL:     "https://vod.rrys.example/" + dramaID + "/" + epSID + ".m3u8",
 				Headers: map[string]string{"X-Play-Token": "tok"},
 			}, nil
 		},
@@ -599,8 +683,11 @@ func TestRRHandoffHandsTheEpisodeWithItsHeaders(t *testing.T) {
 	extFits(t, tt, true)
 
 	got := h.click(t, a, tt, 1)
-	wantMpv(t, got.args, "125", "绝命毒师 第1集", "http://127.0.0.1:5000/s/tok0/stream.m3u8")
-	if got.src != "https://vod.rrys.example/58458/index.m3u8" || !got.vod ||
+	h.wantSeries(t, got.args, "125", "绝命毒师 第1集", "绝命毒师 第2集")
+	if next := h.call(1); next.src != "https://vod.rrys.example/58458/e2.m3u8" || next.opts.Headers["X-Play-Token"] != "tok" {
+		t.Fatalf("the next episode plays %q with headers %v", next.src, next.opts.Headers)
+	}
+	if got.src != "https://vod.rrys.example/58458/e1.m3u8" || !got.vod ||
 		got.opts.Headers["X-Play-Token"] != "tok" || got.opts.Headers["Referer"] != rr.DefaultWebReferer {
 		t.Fatalf("handed over %q vod=%v headers %v", got.src, got.vod, got.opts.Headers)
 	}

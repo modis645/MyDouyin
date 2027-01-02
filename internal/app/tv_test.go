@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -1070,7 +1071,7 @@ func TestTVDefaultExternalPlayer(t *testing.T) {
 	a.tvOpenVod(tvbox.Vod{SiteKey: "alist", ID: "v1", Title: "漫长的季节"})
 	waitTV(t, a, tt, "handed off", func() bool { return a.tv.player != nil && a.tv.player.ext == tvExtHanded })
 	tp := a.tv.player
-	if got := <-launched; got != "IINA|http://cdn/ep.m3u8" {
+	if got := <-launched; !strings.HasPrefix(got, "IINA|http://127.0.0.1") || !strings.HasSuffix(got, "/series.m3u") {
 		t.Fatalf("launched %q", got)
 	}
 	if n := len(opened.urls); n != 0 || tp.pl.vp != nil {
@@ -1332,9 +1333,16 @@ func TestTVRealEndToEndAlistT4Flow(t *testing.T) {
 	if !strings.HasPrefix(proxyURL, "http://127.0.0.1:") {
 		t.Fatalf("expected loopback proxy url, got %q", proxyURL)
 	}
-	resp, err := http.Get(proxyURL)
+	list, err := http.Get(proxyURL) // the route's episodes from this one on
 	if err != nil {
-		t.Fatalf("GET proxy url: %v", err)
+		t.Fatal(err)
+	}
+	m3u, _ := io.ReadAll(list.Body)
+	list.Body.Close()
+	episode := regexp.MustCompile(`(?m)^http.*$`).FindString(string(m3u))
+	resp, err := http.Get(episode)
+	if err != nil {
+		t.Fatalf("GET %q of %q: %v", episode, m3u, err)
 	}
 	gotMP4, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
@@ -3433,8 +3441,16 @@ func TestTVNeedsExternalPlayerAutoHandoff(t *testing.T) {
 	// With an external player available, ErrNeedsExternalPlayer hands off automatically.
 	a.tvOpenVod(tvbox.Vod{SiteKey: "alist", ID: "v1", Title: "蓝光原盘"})
 	waitTV(t, a, tt, "auto handoff", func() bool { return a.tv.player != nil && a.tv.player.ext == tvExtHanded })
-	if got := <-launched; got != "IINA|http://cdn/ep.m3u8" {
-		t.Fatalf("launched = %q", got)
+	// With the episodes after it on the route (#2113).
+	name, list, _ := strings.Cut(<-launched, "|")
+	resp, err := http.Get(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if name != "IINA" || strings.Count(string(body), "#EXTINF:") != 2 || !strings.Contains(string(body), "第2集") {
+		t.Fatalf("launched %s with %q", name, body)
 	}
 
 	// Without an external player (or after switching back to built-in), it shows a clear hint instead of looping.

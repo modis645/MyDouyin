@@ -1234,6 +1234,52 @@ func (a *app) tvPlayEpisodeCore(tp *tvPlayer, routeIdx, epIdx int, resume time.D
 	a.tvResolve(tp)
 }
 
+// playEpisode resolves an episode of tp's route by its address, off the UI
+// thread: from its site, or the netdisk it is on.
+func (t *tvApp) playEpisode(tp *tvPlayer, flag string) func(context.Context, string) (*tvbox.PlayResult, error) {
+	svc, site, cine, lib := t.svc, tp.site, t.cine(), tp.remoteLib
+	return func(ctx context.Context, url string) (*tvbox.PlayResult, error) {
+		if lib == nil || cine == nil {
+			return svc.Play(ctx, site, flag, url)
+		}
+		r, err := cine.PlayRemote(ctx, *lib, url)
+		if r == nil {
+			return nil, err
+		}
+		return &tvbox.PlayResult{URL: r.URL, Headers: r.Headers, Subs: r.Subs, NeedExternalHint: r.NeedExternalHint}, err
+	}
+}
+
+// extSeries is the route tp's episode is on, for 外部播放. The 4K stream of a
+// film or an episode comes from elsewhere, one at a time.
+func (t *tvApp) extSeries(a *app, tp *tvPlayer, filterAds bool) *extPlaylist {
+	route, ok := tp.route()
+	if !ok || tp.live || tp.movy4K || !tvWebURL(tp.streamURL()) {
+		return nil
+	}
+	titles := make([]string, len(route.Episodes))
+	for i, ep := range route.Episodes {
+		titles[i] = tvJoin(tp.title(), ep.Name)
+	}
+	play, streamIdx, client, timeout := t.playEpisode(tp, route.Flag), tp.streamIdx, t.svc.MediaClient(), tvSiteTimeout(tp.site, false)
+	return a.extSeries(titles, tp.epIdx, func(ctx context.Context, i int) (extStream, error) {
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		res, err := play(ctx, route.Episodes[i].URL)
+		if err != nil {
+			return extStream{}, err
+		}
+		u := (&tvPlayer{res: res, streamIdx: streamIdx}).streamURL()
+		if u == "" {
+			return extStream{}, tvbox.ErrNoPlayableURL
+		}
+		if res.Parse && !tvbox.IsDirectMediaURL(u) {
+			return extStream{}, tvbox.ErrNeedWebSniff
+		}
+		return extStream{url: u, opts: media.StreamOptions{Headers: res.Headers, Client: client, FilterAds: filterAds}}, nil
+	})
+}
+
 // tvResolve asks the site for the episode's playable address, then opens it.
 func (a *app) tvResolve(tp *tvPlayer) {
 	t := a.tv
@@ -1250,22 +1296,13 @@ func (a *app) tvResolve(tp *tvPlayer) {
 	tp.loadGen++
 	gen := tp.loadGen
 	tp.loading, tp.status, tp.errMsg = true, "正在解析播放地址…", ""
-	svc, site, cine, lib := t.svc, tp.site, t.cine(), tp.remoteLib
+	site, play := tp.site, t.playEpisode(tp, route.Flag)
 	if site.Type == tvbox.SiteSpider {
 		a.tvStartCompanionUI()
 	}
 	go func() {
 		rctx, rcancel := context.WithTimeout(ctx, tvSiteTimeout(site, false))
-		var res *tvbox.PlayResult
-		var err error
-		if lib != nil && cine != nil {
-			var r *tvbox.RemotePlayResult
-			if r, err = cine.PlayRemote(rctx, *lib, ep.URL); r != nil {
-				res = &tvbox.PlayResult{URL: r.URL, Headers: r.Headers, Subs: r.Subs, NeedExternalHint: r.NeedExternalHint}
-			}
-		} else {
-			res, err = svc.Play(rctx, site, route.Flag, ep.URL)
-		}
+		res, err := play(rctx, ep.URL)
 		rcancel()
 		a.postTab(t, func() {
 			if a.tv != t || t.player != tp || tp.loadGen != gen || ctx.Err() != nil {
@@ -2034,22 +2071,28 @@ func (a *app) tvHandoff(tp *tvPlayer, auto bool) {
 	if launch == nil {
 		launch = tvbox.LaunchExternalPlayer
 	}
+	series, at := t.extSeries(a, tp, filterAds), tp.resume
+	if tp.pl.vp != nil {
+		at = tp.at()
+	}
+	if series != nil && player.Kind() == "potplayer" {
+		player.Args = append(extStartAt("potplayer", at), player.Args...)
+	}
 	t.releaseExtProxy()
 	a.toast = "正在交给 " + player.Name + "…"
 	go func() {
-		target, release := src, func() {}
-		var err error
-		web := strings.HasPrefix(src, "http://") || strings.HasPrefix(src, "https://")
-		relay := web && isLoopbackURLHost(pluginURLHost(src))
-		if web && len(headers) > 0 || relay {
-			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-			u, rel, xerr := media.ExposeProxy(ctx, src, media.StreamOptions{Headers: headers, Client: client, FilterAds: filterAds}, vod)
-			cancel()
-			if xerr == nil {
-				target, release, headers = u, rel, nil
-			} else if relay {
-				err = xerr // the relay's own address would only fail in the player, saying nothing
-			}
+		s := extStream{
+			url: src, opts: media.StreamOptions{Headers: headers, Client: client, FilterAds: filterAds},
+			live: !vod, title: title, at: at, playlist: series,
+		}
+		target, release, err := extOpen(tvExpose, &player, &s)
+		switch {
+		case err != nil && !isLoopbackURLHost(pluginURLHost(src)):
+			target, release, err = src, func() {}, nil // the player may still open it
+		case err != nil: // a relay's own address would only fail in the player, saying nothing
+			release = func() {}
+		case target != src:
+			title, headers = s.title, nil
 		}
 		if err == nil {
 			err = launch(player, target, title, headers)
@@ -2088,6 +2131,21 @@ func (a *app) tvHandoff(tp *tvPlayer, auto bool) {
 			}
 		})
 	}()
+}
+
+// tvExpose puts a stream behind the loopback proxy where the external player
+// could not open its own address: with request headers, or a spider's relay.
+func tvExpose(ctx context.Context, src string, opts media.StreamOptions, vod bool) (string, func(), error) {
+	if !tvWebURL(src) || len(opts.Headers) == 0 && !isLoopbackURLHost(pluginURLHost(src)) {
+		return src, func() {}, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	return media.ExposeProxy(ctx, src, opts, vod)
+}
+
+func tvWebURL(u string) bool {
+	return strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://")
 }
 
 // tvUseBuiltIn plays the episode in the built-in player from where it was,
