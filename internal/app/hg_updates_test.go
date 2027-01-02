@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -199,5 +200,54 @@ func TestHGTrackChecksRotate(t *testing.T) {
 	waitUntil(t, a, tt, "second batch", func() bool { return !a.hg.updates.busy })
 	if len(batches) != 2 || len(batches[0]) != 10 || slices.Contains(batches[0], batches[1][0]) {
 		t.Fatalf("batches: %v", batches)
+	}
+}
+
+// #2120: with two seasons of a drama followed and checked in different batches,
+// the season out since is new once, not again when the other is checked. 检查更新
+// asks for the whole shelf.
+func TestHGNewSeasonSeenOnceAcrossBatches2120(t *testing.T) {
+	t.Parallel()
+	seasons := []hg.Season{{SeriesID: "6001", Title: "漫剧第一季", EpisodeCount: 40}, {SeriesID: "6002", Title: "漫剧第二季", EpisodeCount: 40}, {SeriesID: "6003", Title: "漫剧第三季", EpisodeCount: 3}}
+	svc := &stubHGService{
+		batchFn: func(_ context.Context, ids []string) (out []hg.Series, _ error) {
+			if len(ids) > 10 {
+				t.Errorf("%d series in one request", len(ids))
+			}
+			for _, id := range ids {
+				out = append(out, hg.Series{ID: id, Title: id, EpisodeCount: 40, Finished: true, MultiSeason: id < "7000"})
+			}
+			return out, nil
+		},
+		seasonsFn: func(context.Context, string) ([]hg.Season, error) { return seasons, nil },
+	}
+	a, tt := newHGTestApp(t, svc)
+	a.switchMode(modeHongguo)
+	for i := range 11 {
+		id := fmt.Sprint(7001 + i)
+		a.hgSetFavorite(hg.Series{ID: id, Title: "剧" + id, EpisodeCount: 40}, true)
+	}
+	for _, s := range seasons[:2] {
+		a.hgSetFavorite(hg.Series{ID: s.SeriesID, Title: s.Title, EpisodeCount: 40, MultiSeason: true}, true)
+	}
+	later := a.hg.updates.byID["6002"]
+	later.CheckedAt = time.Now().Add(time.Hour) // its turn has not come
+	a.hg.updates.byID["6002"] = later
+	a.hgSelectRoot(hgRootTrack)
+	tt.Frame()
+	waitUntil(t, a, tt, "new season", func() bool { return tt.HasText("有新季") })
+	a.hgOpenDetail(hg.Series{ID: "6001", Title: "漫剧第一季"})
+	tt.Frame()
+	a.hgSelectRoot(hgRootTrack)
+	tt.Frame()
+	if tt.HasText("有新季") {
+		t.Fatal("still new once opened")
+	}
+	if err := tt.Click("检查更新"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, a, tt, "the whole shelf", func() bool { return tt.HasText("已检查 13 部追剧") })
+	if tt.HasText("有新季") {
+		t.Fatal("new again when the other season was checked")
 	}
 }

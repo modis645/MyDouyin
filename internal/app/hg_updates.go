@@ -16,7 +16,13 @@ import (
 	"douyin/internal/hg"
 )
 
-const hgUpdateInterval = 15 * time.Minute
+const (
+	hgUpdateInterval = 15 * time.Minute
+	hgUpdateBatch    = 10 // series in one request
+	// hgUpdateBudget bounds 检查更新, which asks for the whole shelf. One too
+	// long for it carries on at the next, the longest unchecked first.
+	hgUpdateBudget = 25 * time.Second
+)
 
 // What 有更新 says of a drama with a season out since, and of one reserved that
 // came out.
@@ -206,29 +212,30 @@ func (a *app) hgUpdateTick(c *ui.Context, manual bool) {
 	u.busy = true
 	svc := h.svc
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), hgRequestTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), onOff(manual, hgUpdateBudget, hgRequestTimeout))
 		defer cancel()
-		series, err := svc.GetSeriesBatch(ctx, ids)
-		seasons := make([][]hg.Season, len(series))
-		var wg sync.WaitGroup
-		for worker := range 2 {
-			wg.Go(func() {
-				for i := worker; i < len(series) && ctx.Err() == nil; i += 2 {
-					s := series[i]
-					if s.MultiSeason || s.AlbumID != "" && s.AlbumID != "0" {
-						seasons[i], _ = svc.Seasons(ctx, s.ID)
-					}
-				}
-			})
+		var series []hg.Series
+		var seasons [][]hg.Season
+		var err error
+		asked := 0
+		for batch := range slices.Chunk(ids, hgUpdateBatch) {
+			got, later, berr := hgCheckBatch(ctx, svc, batch)
+			if asked > 0 && (berr != nil || ctx.Err() != nil) {
+				break // what was asked before it still counts
+			}
+			series, seasons, err = append(series, got...), append(seasons, later...), berr
+			asked += len(batch)
+			if err != nil {
+				break
+			}
 		}
-		wg.Wait()
 		a.post(func() {
 			u.busy = false
 			if a.hg != h || h.auth.gen != v.account {
 				return
 			}
 			// Missing IDs must rotate out too, or ten removed titles can starve the entire shelf.
-			for _, id := range ids {
+			for _, id := range ids[:asked] {
 				if s, ok := u.byID[id]; ok {
 					s.CheckedAt = now
 					u.byID[id] = s
@@ -241,19 +248,44 @@ func (a *app) hgUpdateTick(c *ui.Context, manual bool) {
 				}
 				return
 			}
-			h.noteReleases(ids, series, now)
+			h.noteReleases(ids[:asked], series, now)
 			for i, s := range series {
 				h.applyTrackUpdate(s, seasons[i], favs)
 			}
 			h.saveTrackUpdates()
 			if manual {
-				a.toast = fmt.Sprintf("已检查 %d 部追剧", len(series))
+				a.toast = fmt.Sprintf("已检查 %d 部追剧", asked)
+				if left := len(ids) - asked; left > 0 {
+					a.toast = fmt.Sprintf("已检查 %d 部追剧，还有 %d 部没查完，可再点一次", asked, left)
+				}
 			}
 		})
 	}()
 }
 
-// One SDK batch. Break ties in shelf order, and give ongoing series a head
+// hgCheckBatch reads the series ids, one SDK batch, and the seasons of those
+// with several.
+func hgCheckBatch(ctx context.Context, svc hg.Service, ids []string) ([]hg.Series, [][]hg.Season, error) {
+	series, err := svc.GetSeriesBatch(ctx, ids)
+	seasons := make([][]hg.Season, len(series))
+	const loads = 4 // at once; each takes about a second
+	var wg sync.WaitGroup
+	for worker := range loads {
+		wg.Go(func() {
+			for i := worker; i < len(series) && ctx.Err() == nil; i += loads {
+				s := series[i]
+				if s.MultiSeason || s.AlbumID != "" && s.AlbumID != "0" {
+					seasons[i], _ = svc.Seasons(ctx, s.ID)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	return series, seasons, err
+}
+
+// batch is what to ask now: the whole shelf at 检查更新, one SDK batch of it
+// in the background. Break ties in shelf order, and give ongoing series a head
 // start over finished ones while still rotating through older seasons. One
 // part watched counts as ongoing: its count may be what keeps it so (#1472).
 func (u *hgTrackUpdates) batch(favs []hgTrackEntry, now time.Time, manual bool) []string {
@@ -271,11 +303,23 @@ func (u *hgTrackUpdates) batch(favs []hgTrackEntry, now time.Time, manual bool) 
 			continue
 		}
 		ids = append(ids, e.SeriesID)
-		if len(ids) == 10 {
+		if !manual && len(ids) == hgUpdateBatch {
 			break
 		}
 	}
 	return ids
+}
+
+// seenSeason reports whether the user has seen season id as new by any season
+// followed of its drama. The others may only be checked after that, in a later
+// batch, and would call it new again (#2120).
+func (u *hgTrackUpdates) seenSeason(id string) bool {
+	for _, s := range u.byID {
+		if s.SeenSeasonID == id {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *hgApp) applyTrackUpdate(s hg.Series, seasons []hg.Season, favs []hgTrackEntry) {
@@ -298,7 +342,7 @@ func (h *hgApp) applyTrackUpdate(s hg.Series, seasons []hg.Season, favs []hgTrac
 	if next, ok := hgLaterSeason(seasons, s.ID); ok {
 		snap.NewSeasonID, snap.NewSeasonTitle, snap.NewSeasonLabel = next.SeriesID, next.Title, next.Label
 		progress, _ := hgMergedProgress(h, next.SeriesID)
-		if firstUnknown || progress.EpisodeIndex > 0 || slices.ContainsFunc(favs, func(e hgTrackEntry) bool { return e.SeriesID == next.SeriesID }) {
+		if firstUnknown || progress.EpisodeIndex > 0 || h.updates.seenSeason(next.SeriesID) || slices.ContainsFunc(favs, func(e hgTrackEntry) bool { return e.SeriesID == next.SeriesID }) {
 			snap.SeenSeasonID = next.SeriesID
 		}
 	}

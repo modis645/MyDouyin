@@ -161,6 +161,7 @@ var enTextHongguo = map[string]string{
 	"有新季":                 "New season",
 	"%d 部追剧有更新":           "%d followed series updated",
 	"已检查 %d 部追剧":          "Checked %d followed series",
+	"已检查 %d 部追剧，还有 %d 部没查完，可再点一次": "Checked %d followed series; %d left, click again to go on",
 	"追剧更新检查失败，请稍后重试":      "Couldn't check for new episodes. Try again later.",
 	"检查上线":                "Check releases",
 	"还没有预约，在待上线剧集的详情页点「预约上线提醒」即可加入": "No reminders yet. Tap \"Remind me when it's out\" on an upcoming drama's page to add one",

@@ -150,3 +150,39 @@ func TestHongguoTrackSaysSeasonReachedAndNewest1920(t *testing.T) {
 	watch(season(19), 200)
 	card("第19季 · 已看完", nil)
 }
+
+// #2120: a new season seen by one season followed is not new again by another,
+// whose season list only came at a later check.
+func TestHongguoNewSeasonSeenOnce2120(t *testing.T) {
+	first := hg.Series{ID: "s1", Title: "长夜第一季", EpisodeCount: 60, Finished: true, MultiSeason: true}
+	second := hg.Series{ID: "s2", Title: "长夜第二季", EpisodeCount: 60, Finished: true, MultiSeason: true}
+	list := []hg.Season{{SeriesID: "s1", EpisodeCount: 60}, {SeriesID: "s2", EpisodeCount: 60}, {SeriesID: "s3", Title: "长夜第三季", EpisodeCount: 3}}
+	fake := &fakeHGMultiSeasonService{
+		seriesByID:   map[string]hg.Series{"s1": first, "s2": second},
+		episodesByID: map[string][]hg.Episode{"s1": {{ID: "e60", Index: 60}}},
+		seasonsByID:  map[string][]hg.Season{"s1": list},
+	}
+	swap(t, &newHGService, func(hg.Config) (hg.Service, error) { return hgUpdatesService{fake}, nil })
+	c := startCore(t, Config{ConfigDir: t.TempDir()})
+	h, err := c.hongguo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []hg.Series{first, second} {
+		if _, err := h.hist.ToggleFavorite(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want int) {
+		t.Helper()
+		var got hgUpdatesResult
+		call(t, c, "POST", "/api/v1/hongguo/check-updates", nil, &got)
+		if got.Updated != want {
+			t.Fatalf("%d updated, want %d", got.Updated, want)
+		}
+	}
+	check(1)
+	call(t, c, "GET", "/api/v1/modes/hongguo/detail?id=s1&episodesOnly=1", nil, nil)
+	fake.seasonsByID["s2"] = list
+	check(0)
+}

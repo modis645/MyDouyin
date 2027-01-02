@@ -265,6 +265,11 @@ func (h *hongguoMode) noteUpdate(s hg.Series, next hg.Season, known map[string]i
 		if fresh || followed || progress.EpisodeIndex > 0 {
 			u.SeenSeason = later
 		}
+		for _, other := range h.updates { // seen by another season followed, checked before this one (#2120)
+			if other.SeenSeason == later {
+				u.SeenSeason = later
+			}
+		}
 	}
 	u.CheckedAt = time.Now()
 	h.updates[s.ID] = u
