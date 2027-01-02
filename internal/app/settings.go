@@ -210,6 +210,7 @@ type settings struct {
 	DockAway              bool          `json:"dockAway,omitempty"`              // compatibility with the playback-only toggle
 	DockAwayMode          string        `json:"dockAwayMode,omitempty"`          // "" (off), "playing", or "always"
 	SoftwareRender        bool          `json:"softwareRender,omitempty"`        // Windows 兼容渲染模式 (MYGO_GPU=0, #457)
+	PartialFrames         bool          `json:"partialFrames,omitempty"`         // 防花屏整窗重绘 off (#2125); internal/wholeframes reads it too
 	PluginSoftDecode      bool          `json:"pluginSoftDecode,omitempty"`      // Windows 插件视频软件解码 (#1441)
 	FullScreenMaximized   bool          `json:"fullScreenMaximized,omitempty"`   // Windows 全屏时使用最大化窗口形态, for top-edge tools (#757)
 	TaskMgrName           string        `json:"taskMgrName,omitempty"`           // Windows 任务管理器主进程显示名称 (#1549)
@@ -600,6 +601,7 @@ func (s settings) equal(other settings) bool {
 		s.DockAway == other.DockAway &&
 		s.DockAwayMode == other.DockAwayMode &&
 		s.SoftwareRender == other.SoftwareRender &&
+		s.PartialFrames == other.PartialFrames &&
 		s.PluginSoftDecode == other.PluginSoftDecode &&
 		s.FullScreenMaximized == other.FullScreenMaximized &&
 		normalizeTaskMgrName(s.TaskMgrName) == normalizeTaskMgrName(other.TaskMgrName) &&
@@ -1270,6 +1272,7 @@ func (a *app) applySettings(s settings, load bool, file string) {
 	a.dockKeep, a.dockFolded = s.DockKeep, s.DockFolded
 	a.dockAwayMode = dockAwayMode(normalizeDockAwayMode(s.DockAwayMode, s.DockAway))
 	a.softwareRender = s.SoftwareRender
+	a.partialFrames = s.PartialFrames
 	pluginSoftDecodeNow.Store(s.PluginSoftDecode)
 	a.fullScreenMaximized = s.FullScreenMaximized
 	tm := normalizeTaskMgrDisguise(s.TaskMgrName, s.TaskMgrBranchName)
@@ -1643,6 +1646,7 @@ func (a *app) current() settings {
 		DockAway:              a.dockAwayMode != dockAwayOff,
 		DockAwayMode:          string(a.dockAwayMode),
 		SoftwareRender:        a.softwareRender,
+		PartialFrames:         a.partialFrames,
 		PluginSoftDecode:      pluginSoftDecodeNow.Load(),
 		FullScreenMaximized:   a.fullScreenMaximized,
 		TaskMgrName:           a.taskMgrName,
@@ -4163,6 +4167,15 @@ func (a *app) settingsLookBody(s *settingsUI) {
 					a.toast = tl(onOff(a.softwareRender, "已开启兼容渲染模式，重启 MyDouyin 后生效", "已恢复 GPU 加速渲染，重启 MyDouyin 后生效"))
 				}
 			})
+			if os.Getenv("MYGO_PARTIAL") == "0" || a.partialFrames {
+				s.row("防花屏整窗重绘", "电脑装有 NVIDIA 叠加层时自动开启，避免显卡滤镜把画面叠花。如果窗口变黑，关闭它再重启", func() {
+					on := !a.partialFrames
+					if ui.Switch(c.Key("wholeFrames"), &on).Label(tl("防花屏整窗重绘开关")).Changed() {
+						a.partialFrames = !on
+						a.toast = tl(onOff(on, "已开启整窗重绘，重启 MyDouyin 后生效", "已关闭整窗重绘，重启 MyDouyin 后生效"))
+					}
+				})
+			}
 			s.row("全屏时使用最大化窗口形态", "下次进入全屏时，仍可从屏幕顶边呼出灵动岛、顶部状态栏等工具", func() {
 				ui.Switch(c.Key("fullScreenMaximized"), &a.fullScreenMaximized).Label(tl("全屏时使用最大化窗口形态"))
 			})

@@ -196,7 +196,7 @@ func (a *app) showSyncedDoc(rel string) {
 // leaves out (keepLocal): its windows, tabs, sound and screen.
 var localSettings = []string{
 	"mode", "windowBounds", "liveWindowSize", "biliWindowSize", "uiScale", "volume", "muted", "incognito",
-	"incognitoSources", "softwareRender", "fullScreenMaximized", "channelUses",
+	"incognitoSources", "softwareRender", "partialFrames", "fullScreenMaximized", "channelUses",
 	"browserSavedTabs", "browserSavedGroups", "browserSavedActive", "browserSavedWindows",
 }
 
