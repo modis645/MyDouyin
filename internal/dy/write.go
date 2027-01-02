@@ -461,6 +461,9 @@ func (c *Client) pageFetch(method, path, query string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	b, err := c.web.Eval(ctx, "const url = "+string(args)+";\n"+wait+pageGuardJS(c.pageGuard(path))+`
+`+visibleJS+`
+const captchaNodes = () => [...document.querySelectorAll("`+captchaSelector+`")];
+const existing = new Set(captchaNodes());
 const capEl = document.getElementById("captcha_container");
 const capBefore = capEl ? capEl.childElementCount : 0;
 const bodyBefore = document.body ? document.body.childElementCount : 0;
@@ -472,12 +475,9 @@ const hasCaptcha = () => {
       if (tag !== "SCRIPT" && tag !== "STYLE" && tag !== "LINK") return "signBody";
     }
   }
-  const m = document.querySelector(".captcha_verify_container, .vc-captcha-verify-container, #secsdk-captcha-drag-wrapper, iframe[src*='/verifycenter/captcha/'], #vc_captcha_wrapper");
-  if (m) return "sel";
-  if ([...document.querySelectorAll("#uc-second-verify *, .second-verify-mask, [class*='second_verify_mask'], [class*='face_auth_mask'], .vc-second-valid-container, .vc-second-valid-mask")].some(el => {
-    const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility === "visible";
-  })) return "secondVerify";
+  // A verified search page can keep a hidden wrapper. A newly mounted challenge may lack a box.
+  if (captchaNodes().some(el => !existing.has(el) || vis(el))) return "sel";
+  if ([...document.querySelectorAll("`+secondVerifySelector+`")].some(vis)) return "secondVerify";
   return "";
 };
 const vp = (why) => ({

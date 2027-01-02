@@ -293,6 +293,29 @@ func runNode(t *testing.T, node, script string) string {
 	return string(out)
 }
 
+func TestSearchAfterCaptcha(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node unavailable")
+	}
+	w := &fakeWeb{replies: []string{`{"http":200,"verify":true}`}}
+	c := &Client{signer: sign.New(ua)}
+	c.SetWeb(w)
+	_, _ = c.pageGet(searchPath, searchQuery("test", SearchFilter{}, 0))
+	js := `
+const localStorage={}, window={bdms:true}, el={getBoundingClientRect:()=>({width:10,height:10})};
+const document={readyState:"complete", getElementById:()=>null,querySelector:()=>el,
+ querySelectorAll:s=>s.includes("captcha")?[el]:[]};
+const getComputedStyle=()=>({visibility:visibility});
+const fetch=()=>new Promise(resolve=>setTimeout(()=>resolve({status:200,text:()=>"ok",headers:{get:()=>null}}),350));
+(async()=>{` + w.scripts[0] + `})().then(r=>console.log(r.why));`
+	for visibility, want := range map[string]string{"hidden": "resp", "visible": "captcha:sel"} {
+		if got := strings.TrimSpace(runNode(t, node, fmt.Sprintf("const visibility=%q;", visibility)+js)); got != want {
+			t.Errorf("%s: %s, want %s", visibility, got, want)
+		}
+	}
+}
+
 func TestFollowEmptyForbidden(t *testing.T) {
 	t.Parallel()
 	w := &fakeWeb{replies: []string{`{"http":403,"text":""}`}}
