@@ -308,6 +308,47 @@ object PhoneIcons {
         }
     }
 
+    val Repost: ImageVector by lazy {
+        strokeIcon("Repost") {
+            moveTo(3f, 8f)
+            lineTo(6.5f, 4.5f)
+            lineTo(10f, 8f)
+            moveTo(6.5f, 5f)
+            lineTo(6.5f, 16f)
+            curveTo(6.5f, 17.66f, 7.84f, 19f, 9.5f, 19f)
+            lineTo(13f, 19f)
+            moveTo(21f, 16f)
+            lineTo(17.5f, 19.5f)
+            lineTo(14f, 16f)
+            moveTo(17.5f, 19f)
+            lineTo(17.5f, 8f)
+            curveTo(17.5f, 6.34f, 16.16f, 5f, 14.5f, 5f)
+            lineTo(11f, 5f)
+        }
+    }
+
+    val Views: ImageVector by lazy {
+        strokeIcon("Views") {
+            moveTo(5f, 20f)
+            lineTo(5f, 13f)
+            moveTo(12f, 20f)
+            lineTo(12f, 4f)
+            moveTo(19f, 20f)
+            lineTo(19f, 9f)
+        }
+    }
+
+    val Bookmark: ImageVector by lazy {
+        strokeIcon("Bookmark") {
+            moveTo(6f, 3.5f)
+            lineTo(18f, 3.5f)
+            lineTo(18f, 20.5f)
+            lineTo(12f, 16f)
+            lineTo(6f, 20.5f)
+            close()
+        }
+    }
+
     val Heart: ImageVector by lazy {
         strokeIcon("Heart") {
             moveTo(12f, 20.3f)

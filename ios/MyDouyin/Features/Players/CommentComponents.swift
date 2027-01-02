@@ -558,7 +558,7 @@ final class CommentRowView: UIView, UIGestureRecognizerDelegate {
             replyTo: "",
             font: .systemFont(ofSize: bodySize * textScale, weight: .regular),
             color: noteStyle ? Theme.noteInk : Theme.textPrimary,
-            linkColor: Self.commentLinkBlue,
+            linkColor: noteStyle ? Theme.noteLink : Self.commentLinkBlue,
             lineSpacing: noteStyle ? 4.5 : 5,
             onEmotesLoaded: { [weak self] in
                 guard let self else { return }

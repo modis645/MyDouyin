@@ -101,6 +101,12 @@ class PhoneZhihu1318Test {
     private val longQuestionDesc =
         "这是一个非常长的问题补充描述，用来验证在 Android 手机端打开知乎问题详情时，超过一定长度的问题描述会默认折叠为三行，并展示「展开问题描述」按钮供用户展开查看完整背景。"
 
+    /** Body paragraphs long enough to judge the reading rhythm by. */
+    private val longRead = listOf(
+        "先说结论：如果你的页面以长列表和图文混排为主，今年升级的收益非常直接，滑动时的掉帧和首帧等待都会明显减少，而且几乎不用改业务代码。",
+        "再说代价：编译时间会变长，部分自定义布局需要重新验证测量结果，团队要留出一到两周做回归，别指望改个版本号就能上线。",
+    )
+
     @Before
     fun setUp() {
         recordedInteracts.clear()
@@ -323,8 +329,7 @@ class PhoneZhihu1318Test {
                                     "第一条回答：强跳过模式和增量重组大幅降低了帧耗时。",
                                     "",
                                     "实际在信息流长列表里滑动掉帧率下降超过一半。",
-                                    "发布于 2026-12-21 18:00",
-                                ),
+                                ) + (if (url.queryParameter("book") == "question:1001") longRead else emptyList()) + "发布于 2026-12-21 18:00",
                                 images = listOf(
                                     ReadImage(index = 1, url = "https://picx.zhimg.com/v2-demo-chart.jpg", ratio = 0.6),
                                 ),
@@ -335,7 +340,7 @@ class PhoneZhihu1318Test {
                         recordedInteracts.add(request.body.readUtf8())
                         CoreJson.encodeToString(PlayActions(canLike = true, liked = true, likeCount = 12501))
                     }
-                    "/api/v1/modes/zhihu/comments" -> """{"items":[],"hasMore":false,"canPost":true,"total":0}"""
+                    "/api/v1/modes/zhihu/comments" -> """{"items":[{"id":"c1","author":"林深见鹿","text":"作为同行补充一点：批量任务的等待时间确实短了很多，体感差别非常明显。","timeText":"2 小时前","location":"浙江","likeCount":326,"replyCount":1,"replies":[{"id":"r1","author":"林知微","replyTo":"林深见鹿","text":"对，日常开发够用了。","timeText":"1 小时前","likeCount":18}]}],"hasMore":false,"canPost":true,"total":89}"""
                     "/api/v1/auth/status" -> """{"modes":{}}"""
                     "/api/v1/settings" -> """{}"""
                     "/api/v1/hub/history" -> """{"items":[]}"""
@@ -477,6 +482,8 @@ class PhoneZhihu1318Test {
         compose.onNodeWithText("Android 系统架构师").assertIsDisplayed()
         compose.onNodeWithText("从布局测量到合成管线，今年的变化非常扎实。").assertIsDisplayed()
 
+        compose.saveUiCapture("android_zhihu_feed_light")
+
         // 2. Switching to 热榜 renders Hot list rank badges and heat stats
         compose.onNodeWithText("热榜").performClick()
         compose.awaitMain {
@@ -485,6 +492,7 @@ class PhoneZhihu1318Test {
         compose.onNodeWithContentDescription("热榜第 1 名").assertIsDisplayed()
         compose.onNodeWithText("1280 万热度 · 288 回答").assertIsDisplayed()
         compose.onNodeWithContentDescription("热榜第 2 名").assertIsDisplayed()
+        compose.saveUiCapture("android_zhihu_hot_light")
 
         // 3. Tapping a question opens PhoneZhihuDetailScreen (NEVER ReaderScreen)
         compose.onNodeWithText("如何评价 2026 年移动端 Compose 性能演进？").performClick()
@@ -499,6 +507,7 @@ class PhoneZhihu1318Test {
         compose.onNodeWithTag(ZHIHU_DETAIL_META_TAG).assertIsDisplayed()
         compose.onNodeWithText("全部回答 · 288 · 4,520 个关注 ›").assertIsDisplayed()
         compose.onNodeWithText("展开问题描述").assertIsDisplayed()
+        compose.saveUiCapture("android_zhihu_detail_light")
 
         // 4. Collapsible question description expands & collapses
         compose.onNodeWithTag(ZHIHU_DETAIL_QDESC_TOGGLE_TAG).performClick()
@@ -518,6 +527,12 @@ class PhoneZhihu1318Test {
             recordedInteracts.first().contains("answer:2001") && recordedInteracts.first().contains("\"like\""),
         )
 
+        compose.onNode(hasContentDescription("评论") and hasAnyAncestor(hasTestTag(actions0Tag))).performClick()
+        compose.awaitMain { compose.onAllNodesWithText("林深见鹿").fetchSemanticsNodes().isNotEmpty() }
+        compose.saveUiCapture("android_zhihu_comments_light")
+        compose.onNodeWithContentDescription("关闭评论").performClick()
+        compose.awaitMain { compose.onAllNodesWithText("林深见鹿").fetchSemanticsNodes().isEmpty() }
+
         // 6. Scrolling down reads on into the next answer; each answer has its own inline action bar at its bottom (#1585, #1909)
         val end = "没有更多了 · 已加载 2 / 288 个回答"
         compose.awaitMain { runCatching { body.performScrollToNode(hasText(end)) }.isSuccess }
@@ -530,7 +545,7 @@ class PhoneZhihu1318Test {
         compose.onNode(hasContentDescription("赞同") and hasAnyAncestor(hasTestTag(actions1Tag))).performClick()
         compose.awaitMain { recordedInteracts.size == 2 }
         assertTrue("got ${recordedInteracts.last()}", recordedInteracts.last().contains("answer:2002"))
-        body.performScrollToIndex(0)
+        body.performScrollToNode(hasTestTag(actions0Tag))
         compose.awaitMain { compose.onAllNodesWithText("89").fetchSemanticsNodes().isNotEmpty() }
 
         // 7. Answer picker sheet lets users jump back to answer 1

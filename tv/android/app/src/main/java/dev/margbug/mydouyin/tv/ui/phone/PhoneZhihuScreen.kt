@@ -79,16 +79,20 @@ internal fun zhihuMutedInk(dark: Boolean): Color =
     if (dark) Color(0x7AFFFFFF) else Color(0xFF8590A6)
 
 internal fun zhihuExcerptInk(dark: Boolean): Color =
-    if (dark) Color(0xD6FFFFFF) else Color(0xDB191B1F)
+    if (dark) Color(0xC7FFFFFF) else Color(0xFF444444)
+
+/** Upvote, collect and comment counts, clear of [zhihuMutedInk]'s notes. */
+internal fun zhihuStatInk(dark: Boolean): Color =
+    if (dark) Color(0xA3FFFFFF) else Color(0xFF6B7588)
 
 internal fun zhihuSeparatorBand(dark: Boolean): Color =
-    if (dark) Color(0x0DFFFFFF) else Color(0xFFF6F7F9)
+    if (dark) Color(0x14FFFFFF) else Color(0xFFF4F5F6)
 
 internal fun zhihuFollowFill(dark: Boolean): Color =
     if (dark) Color(0x331772F6) else Color(0xFFEBF5FF)
 
 internal fun zhihuChipFill(dark: Boolean): Color =
-    if (dark) Color(0x14FFFFFF) else Color(0xFFF6F7F9)
+    if (dark) Color(0x14FFFFFF) else Color(0xFFF6F7F8)
 
 internal const val ZHIHU_FEED_LIST_TAG = "zhihuFeedList"
 
@@ -342,6 +346,7 @@ internal fun ZhihuFeedCard(
     val tokens = MyDouyinColors.current
     val dark = tokens.isDark
     val mutedInk = zhihuMutedInk(dark)
+    val statInk = zhihuStatInk(dark)
     val excerptInk = zhihuExcerptInk(dark)
     val bandColor = zhihuSeparatorBand(dark)
     val haptics = rememberPhoneHaptics()
@@ -369,8 +374,8 @@ internal fun ZhihuFeedCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             if (model.momentText.isNotEmpty()) {
                 PhoneText(
@@ -410,8 +415,8 @@ internal fun ZhihuFeedCard(
                     modifier = Modifier.weight(1f),
                     style = PhoneTypography.body.copy(
                         fontSize = 17.sp,
-                        lineHeight = 24.sp,
-                        fontWeight = FontWeight.Bold,
+                        lineHeight = 25.sp,
+                        fontWeight = FontWeight.SemiBold,
                     ),
                     color = tokens.textPrimary,
                     maxLines = 2,
@@ -439,8 +444,8 @@ internal fun ZhihuFeedCard(
                     )
                     PhoneText(
                         text = model.authorName,
-                        style = PhoneTypography.caption.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
-                        color = tokens.textSecondary,
+                        style = PhoneTypography.caption,
+                        color = statInk,
                         maxLines = 1,
                     )
                     if (model.authorHeadline.isNotEmpty()) {
@@ -458,9 +463,9 @@ internal fun ZhihuFeedCard(
             if (model.excerpt.isNotEmpty()) {
                 PhoneText(
                     text = model.excerpt,
-                    style = PhoneTypography.body.copy(fontSize = 15.sp, lineHeight = 22.sp),
+                    style = PhoneTypography.body.copy(fontSize = 15.sp, lineHeight = 24.sp),
                     color = excerptInk,
-                    maxLines = 2,
+                    maxLines = if (model.hasMedia) 2 else 3,
                 )
             }
 
@@ -490,17 +495,17 @@ internal fun ZhihuFeedCard(
                     ZhihuFeedStatItem(
                         icon = PhoneIcons.ArrowUpTriangle,
                         text = model.upvoteText.ifEmpty { "赞同" },
-                        color = mutedInk,
+                        color = statInk,
                     )
                     ZhihuFeedStatItem(
                         icon = PhoneIcons.Star,
                         text = model.collectText,
-                        color = mutedInk,
+                        color = statInk,
                     )
                     ZhihuFeedStatItem(
                         icon = PhoneIcons.Comment,
                         text = model.commentText,
-                        color = mutedInk,
+                        color = statInk,
                     )
                 }
             }
@@ -509,7 +514,7 @@ internal fun ZhihuFeedCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(6.dp)
+                .height(8.dp)
                 .background(bandColor),
         )
     }

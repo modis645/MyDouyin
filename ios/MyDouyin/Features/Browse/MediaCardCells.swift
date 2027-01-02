@@ -2587,17 +2587,14 @@ struct ZhihuFeedCardModel: Equatable, Sendable {
 final class ZhihuFeedCardCell: UICollectionViewCell {
     static let reuseId = "ZhihuFeedCardCell"
 
-    private static let mutedInk = Theme.dynamic(
-        light: UIColor(hex: 0x8590A6),
-        dark: UIColor(white: 1.0, alpha: 0.48)
-    )
+    private static let mutedInk = ZhihuArticleFormatter.mutedInk
     private static let excerptInk = Theme.dynamic(
-        light: UIColor(hex: 0x191B1F, alpha: 0.86),
-        dark: UIColor(white: 1.0, alpha: 0.84)
+        light: UIColor(hex: 0x444444),
+        dark: UIColor(white: 1.0, alpha: 0.78)
     )
     private static let separatorBandColor = Theme.dynamic(
-        light: UIColor(hex: 0xF6F7F9),
-        dark: UIColor(white: 1.0, alpha: 0.05)
+        light: UIColor(hex: 0xF4F5F6),
+        dark: UIColor(white: 1.0, alpha: 0.08)
     )
 
     var onTapAuthor: (() -> Void)?
@@ -2650,18 +2647,18 @@ final class ZhihuFeedCardCell: UICollectionViewCell {
     override var isHighlighted: Bool {
         didSet {
             contentView.backgroundColor = isHighlighted
-                ? Theme.surfaceElevated
-                : Theme.surface
+                ? Theme.noteField
+                : Theme.notePage
         }
     }
 
     private func setup() {
         backgroundColor = .clear
-        contentView.backgroundColor = Theme.surface
+        contentView.backgroundColor = Theme.notePage
 
         mainStack.axis = .vertical
         mainStack.alignment = .fill
-        mainStack.spacing = 8
+        mainStack.spacing = 9
         mainStack.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(mainStack)
 
@@ -2683,10 +2680,7 @@ final class ZhihuFeedCardCell: UICollectionViewCell {
         rankLabel.translatesAutoresizingMaskIntoConstraints = false
         rankLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 20).isActive = true
 
-        titleLabel.font = .systemFont(ofSize: 17, weight: .bold)
-        titleLabel.textColor = Theme.textPrimary
         titleLabel.numberOfLines = 2
-        titleLabel.lineBreakMode = .byTruncatingTail
 
         titleRow.addArrangedSubview(rankLabel)
         titleRow.addArrangedSubview(titleLabel)
@@ -2699,8 +2693,8 @@ final class ZhihuFeedCardCell: UICollectionViewCell {
         avatarView.translatesAutoresizingMaskIntoConstraints = false
         authorControl.addSubview(avatarView)
 
-        authorNameLabel.font = .systemFont(ofSize: 13.5, weight: .regular)
-        authorNameLabel.textColor = Theme.textSecondary
+        authorNameLabel.font = .systemFont(ofSize: 13, weight: .regular)
+        authorNameLabel.textColor = ZhihuArticleFormatter.statInk
         authorNameLabel.lineBreakMode = .byTruncatingTail
         authorNameLabel.setContentHuggingPriority(.defaultHigh, for: .horizontal)
         authorNameLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -2732,10 +2726,6 @@ final class ZhihuFeedCardCell: UICollectionViewCell {
         ])
         mainStack.addArrangedSubview(authorControl)
 
-        excerptLabel.font = .systemFont(ofSize: 15, weight: .regular)
-        excerptLabel.textColor = Self.excerptInk
-        excerptLabel.numberOfLines = 2
-        excerptLabel.lineBreakMode = .byTruncatingTail
         mainStack.addArrangedSubview(excerptLabel)
 
         mediaContainer.backgroundColor = .clear
@@ -2807,23 +2797,23 @@ final class ZhihuFeedCardCell: UICollectionViewCell {
         statsStack.addArrangedSubview(questionMetaLabel)
         statsStack.addArrangedSubview(spacer)
         mainStack.addArrangedSubview(statsStack)
-        mainStack.setCustomSpacing(10, after: excerptLabel)
-        mainStack.setCustomSpacing(10, after: mediaContainer)
+        mainStack.setCustomSpacing(12, after: excerptLabel)
+        mainStack.setCustomSpacing(12, after: mediaContainer)
 
         bandView.backgroundColor = Self.separatorBandColor
         bandView.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(bandView)
 
         NSLayoutConstraint.activate([
-            mainStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 14),
+            mainStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 16),
             mainStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
             mainStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
 
-            bandView.topAnchor.constraint(equalTo: mainStack.bottomAnchor, constant: 12),
+            bandView.topAnchor.constraint(equalTo: mainStack.bottomAnchor, constant: 14),
             bandView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             bandView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
             bandView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
-            bandView.heightAnchor.constraint(equalToConstant: 6),
+            bandView.heightAnchor.constraint(equalToConstant: 8),
         ])
     }
 
@@ -2852,13 +2842,13 @@ final class ZhihuFeedCardCell: UICollectionViewCell {
         }
 
         let titleParagraph = NSMutableParagraphStyle()
-        titleParagraph.lineSpacing = 3
+        titleParagraph.lineSpacing = 4
         titleParagraph.lineBreakMode = .byTruncatingTail
         titleLabel.attributedText = NSAttributedString(
             string: model.title,
             attributes: [
-                .font: UIFont.systemFont(ofSize: 17, weight: .bold),
-                .foregroundColor: Theme.textPrimary,
+                .font: UIFont.systemFont(ofSize: 17, weight: .semibold),
+                .foregroundColor: Theme.noteInk,
                 .paragraphStyle: titleParagraph,
             ]
         )
@@ -2879,8 +2869,9 @@ final class ZhihuFeedCardCell: UICollectionViewCell {
         excerptLabel.isHidden = model.excerpt.isEmpty
         if !model.excerpt.isEmpty {
             let bodyParagraph = NSMutableParagraphStyle()
-            bodyParagraph.lineSpacing = 4
+            bodyParagraph.lineSpacing = 5.5
             bodyParagraph.lineBreakMode = .byTruncatingTail
+            excerptLabel.numberOfLines = model.hasMedia ? 2 : 3
             excerptLabel.attributedText = NSAttributedString(
                 string: model.excerpt,
                 attributes: [
@@ -2954,8 +2945,8 @@ private final class ZhihuFeedStatView: UIStackView {
         alignment = .center
         spacing = 5
 
-        let ink = Theme.dynamic(light: UIColor(hex: 0x8590A6), dark: UIColor(white: 1.0, alpha: 0.48))
-        let cfg = UIImage.SymbolConfiguration(pointSize: 12.5, weight: .regular)
+        let ink = ZhihuArticleFormatter.statInk
+        let cfg = UIImage.SymbolConfiguration(pointSize: 12.5, weight: .medium)
         iconView.image = UIImage(systemName: symbol, withConfiguration: cfg)
         iconView.tintColor = ink
         iconView.contentMode = .scaleAspectFit
@@ -2984,9 +2975,14 @@ private final class ZhihuFeedStatView: UIStackView {
 /// Official X (Twitter) mobile light & dark color tokens.
 enum XTimelinePalette {
     static let canvas = Theme.dynamic(light: UIColor(hex: 0xFFFFFF), dark: UIColor(hex: 0x000000))
-    static let textPrimary = Theme.dynamic(light: UIColor(hex: 0x0F1419), dark: UIColor(hex: 0xE7E9EA))
-    static let textSecondary = Theme.dynamic(light: UIColor(hex: 0x536471), dark: UIColor(hex: 0x71767B))
-    static let hairline = Theme.dynamic(light: UIColor(hex: 0xEFF3F4), dark: UIColor(hex: 0x2F3336))
+    static let textPrimary = Theme.dynamic(light: UIColor(hex: 0x262626), dark: UIColor(hex: 0xE7E9EA))
+    /// `@handle`, time and other notes beside a post: back from its text.
+    static let textSecondary = Theme.dynamic(light: UIColor(hex: 0x8C959F), dark: UIColor(hex: 0x8B98A5))
+    /// Action icons, their counts and controls, which must stay plain to see.
+    static let actionInk = Theme.dynamic(light: UIColor(hex: 0x536471), dark: UIColor(hex: 0x9AA5B1))
+    /// Behind a translation, setting it off from the post above.
+    static let translationFill = Theme.dynamic(light: UIColor(hex: 0xF6F8FA), dark: UIColor(hex: 0x16181C))
+    static let hairline = Theme.dynamic(light: UIColor(hex: 0xE4E9EC), dark: UIColor(hex: 0x2F3336))
     static let cardBorder = Theme.dynamic(light: UIColor(hex: 0xCFD9DE), dark: UIColor(hex: 0x2F3336))
     static let mediaPlaceholder = Theme.dynamic(light: UIColor(hex: 0xE9EEF2), dark: UIColor(hex: 0x16181C))
     static let linkCardFallback = Theme.dynamic(light: UIColor(hex: 0x273532), dark: UIColor(hex: 0x1A2221))
@@ -3326,7 +3322,7 @@ struct XTimelinePostModel: Equatable, Sendable {
 }
 
 /// Highlights `@mentions`, `#hashtags`, `https://...`, and bare domain paths like `github.com/user/repo`
-/// in X Blue (`#1D9BF0`) while attaching `.commentLink` URLs for interactive tapping.
+/// in `Theme.noteLink` while attaching `.commentLink` URLs for interactive tapping.
 enum XTimelineTextFormatter {
     private static let linkPattern = try? NSRegularExpression(
         pattern: #"(https?://[^\s<>"]+)|(?<![A-Za-z0-9_@])([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.(?:com|org|net|io|ai|dev|app|co|me|cn|gg|tv|xyz|sh|so|to|cc)(?:/[^\s<>",，。！？)）】\]]*)?)|(?<![A-Za-z0-9_])(@[A-Za-z0-9_]{1,30})|(?<![\p{L}\p{N}_])(#[\p{L}\p{N}_]+)"#,
@@ -3336,7 +3332,7 @@ enum XTimelineTextFormatter {
     static func attributed(
         _ text: String,
         font: UIFont,
-        lineSpacing: CGFloat = 3.5,
+        lineSpacing: CGFloat = 5.5,
         textColor: UIColor = XTimelinePalette.textPrimary
     ) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
@@ -3356,7 +3352,7 @@ enum XTimelineTextFormatter {
         for match in matches {
             let range = match.range
             let token = nsText.substring(with: range)
-            var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: XTimelinePalette.xBlue]
+            var attrs: [NSAttributedString.Key: Any] = [.foregroundColor: Theme.noteLink]
             if token.hasPrefix("http://") || token.hasPrefix("https://") {
                 if let url = URL(string: token) { attrs[.commentLink] = url }
             } else if token.hasPrefix("@") {
@@ -3744,7 +3740,44 @@ final class XTimelineLinkCardView: UIView {
     }
 }
 
-/// Official X Quoted Tweet inner card (`12pt` rounded, `0.5pt` border, `18pt` avatar + header + text + optional thumb).
+/// A post's translation under it, on a quiet fill of its own; hidden when there is none.
+@MainActor
+final class XTimelineTranslationView: UIStackView {
+    private let attributionLabel = UILabel()
+    private let textLabel = UILabel()
+
+    init(maxLines: Int) {
+        super.init(frame: .zero)
+        axis = .vertical
+        spacing = 6
+        isLayoutMarginsRelativeArrangement = true
+        directionalLayoutMargins = NSDirectionalEdgeInsets(top: 10, leading: 12, bottom: 12, trailing: 12)
+        backgroundColor = XTimelinePalette.translationFill
+        applyContinuousCorners(10)
+        attributionLabel.font = .systemFont(ofSize: 12, weight: .regular)
+        attributionLabel.textColor = XTimelinePalette.textSecondary
+        textLabel.numberOfLines = maxLines
+        addArrangedSubview(attributionLabel)
+        addArrangedSubview(textLabel)
+    }
+
+    required init(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func configure(with translation: XTimelineTranslation?, fontSize: CGFloat, lineSpacing: CGFloat) {
+        isHidden = translation == nil
+        guard let translation else { return }
+        attributionLabel.text = translation.attribution
+        textLabel.attributedText = XTimelineTextFormatter.attributed(
+            translation.text,
+            font: .systemFont(ofSize: fontSize, weight: .regular),
+            lineSpacing: lineSpacing
+        )
+    }
+}
+
+/// Official X Quoted Tweet inner card (`12pt` rounded, `1pt` border, `18pt` avatar + header + text + optional thumb).
 @MainActor
 final class XTimelineQuotedCardView: UIControl {
     var onTapQuoted: (() -> Void)?
@@ -3764,7 +3797,7 @@ final class XTimelineQuotedCardView: UIControl {
         backgroundColor = XTimelinePalette.canvas
         applyContinuousCorners(12)
         clipsToBounds = true
-        layer.borderWidth = 0.5
+        layer.borderWidth = 1
         layer.borderColor = XTimelinePalette.cardBorder.resolvedColor(with: traitCollection).cgColor
         addTarget(self, action: #selector(didTap), for: .touchUpInside)
 
@@ -3773,7 +3806,7 @@ final class XTimelineQuotedCardView: UIControl {
         avatarView.widthAnchor.constraint(equalToConstant: 18).isActive = true
         avatarView.heightAnchor.constraint(equalToConstant: 18).isActive = true
 
-        nameLabel.font = .systemFont(ofSize: 14, weight: .bold)
+        nameLabel.font = .systemFont(ofSize: 14, weight: .semibold)
         nameLabel.textColor = XTimelinePalette.textPrimary
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.setContentHuggingPriority(.required, for: .horizontal)
@@ -3788,7 +3821,7 @@ final class XTimelineQuotedCardView: UIControl {
         verifiedView.setContentCompressionResistancePriority(.required, for: .horizontal)
         verifiedView.isHidden = true
 
-        metaLabel.font = .systemFont(ofSize: 13.5, weight: .regular)
+        metaLabel.font = .systemFont(ofSize: 13, weight: .regular)
         metaLabel.textColor = XTimelinePalette.textSecondary
         metaLabel.lineBreakMode = .byTruncatingTail
         metaLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -3799,9 +3832,7 @@ final class XTimelineQuotedCardView: UIControl {
         headerRow.spacing = 4
         headerRow.isUserInteractionEnabled = false
 
-        textLabel.font = .systemFont(ofSize: 14, weight: .regular)
-        textLabel.textColor = XTimelinePalette.textPrimary
-        textLabel.numberOfLines = 4
+        textLabel.numberOfLines = 5
         textLabel.lineBreakMode = .byTruncatingTail
         textLabel.isUserInteractionEnabled = false
 
@@ -3831,7 +3862,7 @@ final class XTimelineQuotedCardView: UIControl {
 
         stack.axis = .vertical
         stack.alignment = .fill
-        stack.spacing = 6
+        stack.spacing = 8
         stack.isUserInteractionEnabled = false
         stack.addArrangedSubview(headerRow)
         stack.addArrangedSubview(textLabel)
@@ -3840,10 +3871,10 @@ final class XTimelineQuotedCardView: UIControl {
         addSubview(stack)
 
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 12),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
         ])
 
         observeUserInterfaceStyleChange { view in
@@ -3891,8 +3922,8 @@ final class XTimelineQuotedCardView: UIControl {
         if !displayText.isEmpty {
             textLabel.attributedText = XTimelineTextFormatter.attributed(
                 displayText,
-                font: .systemFont(ofSize: 14, weight: .regular),
-                lineSpacing: 2.5
+                font: .systemFont(ofSize: 14.5, weight: .regular),
+                lineSpacing: 4.5
             )
         }
 
@@ -3929,7 +3960,7 @@ final class XTimelineActionButton: UIButton {
         iconView.widthAnchor.constraint(equalToConstant: 17).isActive = true
         iconView.heightAnchor.constraint(equalToConstant: 17).isActive = true
 
-        countLabel.font = Theme.Font.tabularMeta(size: 12.5, weight: .regular)
+        countLabel.font = Theme.Font.tabularMeta(size: 13, weight: .regular)
         countLabel.isUserInteractionEnabled = false
 
         row.axis = .horizontal
@@ -4027,7 +4058,7 @@ final class XTimelineTabSwitcherCell: UICollectionViewCell {
             button.tag = index
             button.titleLabel?.font = .systemFont(ofSize: 15, weight: isSelected ? .bold : .medium)
             button.setTitle(opt.label, for: .normal)
-            button.setTitleColor(isSelected ? XTimelinePalette.textPrimary : XTimelinePalette.textSecondary, for: .normal)
+            button.setTitleColor(isSelected ? XTimelinePalette.textPrimary : XTimelinePalette.actionInk, for: .normal)
             button.addTarget(self, action: #selector(didTapTab(_:)), for: .touchUpInside)
             button.translatesAutoresizingMaskIntoConstraints = false
             container.addSubview(button)
@@ -4097,9 +4128,7 @@ final class XTimelinePostCell: UICollectionViewCell {
     private let moreButton = UIButton(type: .system)
 
     private let bodyLabel = CommentBodyLabel()
-    private let translationBox = UIStackView()
-    private let translationAttrLabel = UILabel()
-    private let translationTextLabel = UILabel()
+    private let translationView = XTimelineTranslationView(maxLines: 6)
 
     private let mediaGrid = XTimelineMediaGridView()
     private let linkCardView = XTimelineLinkCardView()
@@ -4163,7 +4192,7 @@ final class XTimelinePostCell: UICollectionViewCell {
         socialContextIcon.contentMode = .scaleAspectFit
         socialContextIcon.tintColor = XTimelinePalette.textSecondary
         socialContextIcon.translatesAutoresizingMaskIntoConstraints = false
-        socialContextLabel.font = .systemFont(ofSize: 12.5, weight: .semibold)
+        socialContextLabel.font = .systemFont(ofSize: 12.5, weight: .medium)
         socialContextLabel.textColor = XTimelinePalette.textSecondary
         socialContextLabel.lineBreakMode = .byTruncatingTail
         socialContextLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -4191,12 +4220,12 @@ final class XTimelinePostCell: UICollectionViewCell {
 
         rightColumn.axis = .vertical
         rightColumn.alignment = .fill
-        rightColumn.spacing = 8
+        rightColumn.spacing = 11
         rightColumn.translatesAutoresizingMaskIntoConstraints = false
         mainRow.addSubview(rightColumn)
 
         // Header row: Bold Name + Verified + @handle · 38分钟 + trailing more
-        nameLabel.font = .systemFont(ofSize: 15, weight: .bold)
+        nameLabel.font = .systemFont(ofSize: 15, weight: .semibold)
         nameLabel.textColor = XTimelinePalette.textPrimary
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.setContentHuggingPriority(.required, for: .horizontal)
@@ -4211,7 +4240,7 @@ final class XTimelinePostCell: UICollectionViewCell {
         verifiedView.setContentCompressionResistancePriority(.required, for: .horizontal)
         verifiedView.isHidden = true
 
-        handleTimeLabel.font = .systemFont(ofSize: 14.5, weight: .regular)
+        handleTimeLabel.font = .systemFont(ofSize: 13.5, weight: .regular)
         handleTimeLabel.textColor = XTimelinePalette.textSecondary
         handleTimeLabel.lineBreakMode = .byTruncatingTail
         handleTimeLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -4239,7 +4268,7 @@ final class XTimelinePostCell: UICollectionViewCell {
         headerRow.addArrangedSubview(headerSpacer)
         headerRow.addArrangedSubview(moreButton)
         rightColumn.addArrangedSubview(headerRow)
-        rightColumn.setCustomSpacing(3, after: headerRow)
+        rightColumn.setCustomSpacing(5, after: headerRow)
 
         // Tweet body text
         bodyLabel.numberOfLines = 12
@@ -4249,19 +4278,7 @@ final class XTimelinePostCell: UICollectionViewCell {
         bodyLabel.addGestureRecognizer(bodyTap)
         rightColumn.addArrangedSubview(bodyLabel)
 
-        // Optional inline translation block
-        translationBox.axis = .vertical
-        translationBox.alignment = .fill
-        translationBox.spacing = 3
-        translationBox.isHidden = true
-        translationAttrLabel.font = .systemFont(ofSize: 12, weight: .medium)
-        translationAttrLabel.textColor = XTimelinePalette.textSecondary
-        translationTextLabel.font = .systemFont(ofSize: 14.5, weight: .regular)
-        translationTextLabel.textColor = XTimelinePalette.textPrimary
-        translationTextLabel.numberOfLines = 6
-        translationBox.addArrangedSubview(translationAttrLabel)
-        translationBox.addArrangedSubview(translationTextLabel)
-        rightColumn.addArrangedSubview(translationBox)
+        rightColumn.addArrangedSubview(translationView)
 
         // Media grid
         mediaGrid.isHidden = true
@@ -4308,7 +4325,7 @@ final class XTimelinePostCell: UICollectionViewCell {
         contentView.addSubview(hairline)
 
         NSLayoutConstraint.activate([
-            outerStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
+            outerStack.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 14),
             outerStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
             outerStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -16),
 
@@ -4384,22 +4401,11 @@ final class XTimelinePostCell: UICollectionViewCell {
         if !model.bodyText.isEmpty {
             bodyLabel.attributedText = XTimelineTextFormatter.attributed(
                 model.bodyText,
-                font: .systemFont(ofSize: 15, weight: .regular),
-                lineSpacing: 3.5
+                font: .systemFont(ofSize: 15.5, weight: .regular),
+                lineSpacing: 5.5
             )
         }
-
-        if let tr = model.translation {
-            translationBox.isHidden = false
-            translationAttrLabel.text = tr.attribution
-            translationTextLabel.attributedText = XTimelineTextFormatter.attributed(
-                tr.text,
-                font: .systemFont(ofSize: 14.5, weight: .regular),
-                lineSpacing: 3
-            )
-        } else {
-            translationBox.isHidden = true
-        }
+        translationView.configure(with: model.translation, fontSize: 15, lineSpacing: 5.5)
 
         mediaGrid.configure(
             items: model.media,
@@ -4412,36 +4418,36 @@ final class XTimelinePostCell: UICollectionViewCell {
 
         replyButton.configure(
             symbol: "bubble.left",
-            tint: XTimelinePalette.textSecondary,
+            tint: XTimelinePalette.actionInk,
             text: XTimelinePostModel.formatCount(model.replyCount),
             accessibilityLabel: "回复"
         )
         repostButton.configure(
             symbol: "arrow.2.squarepath",
-            tint: model.reposted ? XTimelinePalette.repostGreen : XTimelinePalette.textSecondary,
+            tint: model.reposted ? XTimelinePalette.repostGreen : XTimelinePalette.actionInk,
             text: XTimelinePostModel.formatCount(model.repostCount),
             accessibilityLabel: model.reposted ? "取消转帖" : "转帖"
         )
         likeButton.configure(
             symbol: model.liked ? "heart.fill" : "heart",
-            tint: model.liked ? XTimelinePalette.likePink : XTimelinePalette.textSecondary,
+            tint: model.liked ? XTimelinePalette.likePink : XTimelinePalette.actionInk,
             text: XTimelinePostModel.formatCount(model.likeCount),
             accessibilityLabel: model.liked ? "取消喜欢" : "喜欢"
         )
         viewsButton.configure(
             symbol: "chart.bar",
-            tint: XTimelinePalette.textSecondary,
+            tint: XTimelinePalette.actionInk,
             text: model.viewCountText,
             accessibilityLabel: "查看次数"
         )
         bookmarkButton.configure(
             symbol: model.collected ? "bookmark.fill" : "bookmark",
-            tint: model.collected ? XTimelinePalette.xBlue : XTimelinePalette.textSecondary,
+            tint: model.collected ? XTimelinePalette.xBlue : XTimelinePalette.actionInk,
             accessibilityLabel: model.collected ? "取消书签" : "书签"
         )
         shareButton.configure(
             symbol: "square.and.arrow.up",
-            tint: XTimelinePalette.textSecondary,
+            tint: XTimelinePalette.actionInk,
             accessibilityLabel: "分享"
         )
     }

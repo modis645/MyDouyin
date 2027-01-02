@@ -1636,11 +1636,12 @@ final class BrowseViewController: UIViewController, SystemNavigationBarHiding {
             immersiveTopBar.isHidden = true
             browseHeaderView.isHidden = false
             collectionView.isHidden = showingInbox
-            let activeCanvas = mode.isTimelineLayout ? XTimelinePalette.canvas : mode.isWaterfallLayout ? Theme.noteCanvas : Theme.canvas
-            bottomTabVeilView.canvas = mode.isWaterfallLayout ? Theme.noteCanvas : Theme.canvas
+            let plainCanvas = mode.isTimelineLayout || mode.isFeedLayout || mode.isWaterfallLayout
+            let activeCanvas = !plainCanvas ? Theme.canvas : mode.isWaterfallLayout ? Theme.noteCanvas : Theme.notePage
+            bottomTabVeilView.canvas = activeCanvas
             view.backgroundColor = activeCanvas
             collectionView.backgroundColor = activeCanvas
-            browseHeaderCanvasTint.backgroundColor = activeCanvas.withAlphaComponent(mode.isTimelineLayout || mode.isWaterfallLayout ? 0.94 : 0.76)
+            browseHeaderCanvasTint.backgroundColor = activeCanvas.withAlphaComponent(plainCanvas ? 0.94 : 0.76)
 
             sections = showingInbox ? [] : buildSections(mode: mode, channel: currentChannel)
 

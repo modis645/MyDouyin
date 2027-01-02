@@ -104,7 +104,10 @@ import dev.margbug.mydouyin.tv.remote.UiIntent
 import dev.margbug.mydouyin.tv.remote.KeyInput
 import dev.margbug.mydouyin.tv.remote.KeyPhase
 import dev.margbug.mydouyin.tv.remote.RemoteKey
+import dev.margbug.mydouyin.tv.ui.designsystem.LocalMyDouyinColors
+import dev.margbug.mydouyin.tv.ui.designsystem.MyDouyinColors
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneFrostedToast
+import dev.margbug.mydouyin.tv.ui.designsystem.onReadingPage
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneSwipeBackContainer
 import dev.margbug.mydouyin.tv.ui.designsystem.swipeUnderlayShift
 import dev.margbug.mydouyin.tv.ui.designsystem.SwipeBackEdgeDefault
@@ -449,10 +452,13 @@ private fun ContentPane(vm: AppViewModel) {
     // Phones and tablets never fall back to the TV panes.
     if (!LocalIsTv.current) when (vm.page) {
         Page.FEED -> return feedHolder.SaveableStateProvider("${vm.mode.id}/${vm.channelId}") {
-            if (vm.isFeedLayoutMode(vm.mode)) {
-                PhoneZhihuScreen(vm)
-            } else {
-                PhoneBrowseScreen(vm, embeddedShortFeed = { mode, cards -> EmbeddedPhoneShortFeed(vm, mode, cards) })
+            val theme = MyDouyinColors.current
+            val tokens = if (vm.readsOnPlainPage()) theme.onReadingPage() else theme
+            CompositionLocalProvider(LocalMyDouyinColors provides tokens) {
+                Box(Modifier.fillMaxSize().then(if (vm.readsOnPlainPage()) Modifier.background(tokens.canvas) else Modifier)) {
+                    if (vm.isFeedLayoutMode(vm.mode)) PhoneZhihuScreen(vm)
+                    else PhoneBrowseScreen(vm, embeddedShortFeed = { mode, cards -> EmbeddedPhoneShortFeed(vm, mode, cards) })
+                }
             }
         }
         Page.SEARCH -> return PhoneSearchScreen(vm)

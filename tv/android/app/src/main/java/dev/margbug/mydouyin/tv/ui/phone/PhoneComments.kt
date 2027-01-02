@@ -311,6 +311,8 @@ internal fun PhoneCommentsSheet(
     danmaku: DanmakuTab? = null,
     slide: PhoneSheetSlide = remember { PhoneSheetSlide() },
     scrimColor: Color = MyDouyinColors.current.scrim,
+    /** The reading typography a note's comments have, for a page of text. */
+    noteStyle: Boolean = false,
     onSearch: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
@@ -320,7 +322,7 @@ internal fun PhoneCommentsSheet(
             onDismiss()
             if (toAuthor) swipe.onOpenAuthor?.invoke()
         }
-        CommentsPanel(controller, core, onClose = { dismiss() }, inlineMode = false, onVerify = onVerify, modifier = Modifier.weight(1f).then(gestures), danmaku = danmaku,
+        CommentsPanel(controller, core, onClose = { dismiss() }, inlineMode = false, onVerify = onVerify, modifier = Modifier.weight(1f).then(gestures), danmaku = danmaku, noteStyle = noteStyle,
             onSearch = onSearch?.let { search -> { word -> dismiss { search(word) } } })
     }
 }
@@ -345,7 +347,7 @@ internal fun PhoneCommentsInlineContent(
  * comments' own header with the site's [commentCount]. Its [actions] sit by the comment box until one types;
  * [top] is what the page floats over the list's start.
  */
-internal class CommentsLead(val commentCount: Long, val rows: List<Pair<String, @Composable () -> Unit>>, val actions: List<LeadAction>, val top: Dp)
+internal class CommentsLead(val commentCount: Long, val rows: List<Pair<String, @Composable () -> Unit>>, val actions: List<LeadAction>, val top: Dp = 0.dp)
 
 /** A note's 点赞 or 收藏: its count, or what it does while there is none; [tint] once it is on. */
 internal class LeadAction(val label: String, val icon: ImageVector, val tint: Color? = null, val onClick: () -> Unit)
@@ -380,6 +382,7 @@ private fun CommentsPanel(
     modifier: Modifier,
     danmaku: DanmakuTab? = null,
     lead: CommentsLead? = null,
+    noteStyle: Boolean = lead != null,
     onSearch: ((String) -> Unit)? = null,
 ) {
     val tokens = MyDouyinColors.current
@@ -453,7 +456,6 @@ private fun CommentsPanel(
                         Box(Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) { NoCommentsYet(thread, verify, controller::retry) }
                     }
                     itemsIndexed(rows, key = { _, row -> row.key }) { _, row ->
-                        val noteStyle = lead != null
                         when (row) {
                             is CommentRow.Root -> RootCommentRow(
                                 comment = row.comment,

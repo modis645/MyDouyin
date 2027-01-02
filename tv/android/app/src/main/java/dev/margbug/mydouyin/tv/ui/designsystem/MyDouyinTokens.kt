@@ -265,6 +265,13 @@ fun MyDouyinColorTokens.onOpenNote(): MyDouyinColorTokens =
     if (isDark) copy(headerFrosted = canvas, surfacePopover = canvas, well = Color(0xFF1C1C1E))
     else copy(canvas = surface, headerFrosted = surface, well = Color(0xFFF4F4F4), textPrimary = Color(0xFF262626))
 
+/** A 推特 or 知乎 page, all text: [onOpenNote]'s white page and soft ink; in dark, plain black under white that does not glare. */
+fun MyDouyinColorTokens.onReadingPage(): MyDouyinColorTokens =
+    onOpenNote().let { if (isDark) it.copy(surface = canvas, textPrimary = Color(0xFFEAEAEA)) else it }
+
+/** A link, @mention or #hashtag in text on a reading page: 5:1 on white, 8:1 on black. */
+val MyDouyinColorTokens.noteLink: Color get() = if (isDark) Color(0xFF4DA3FF) else Color(0xFF1271C4)
+
 /** A `#topic` in a note: navy, over 10:1 on white. */
 val MyDouyinColorTokens.noteTopic: Color get() = if (isDark) Color(0xFF7AA7E8) else Color(0xFF13386C)
 

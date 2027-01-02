@@ -18,8 +18,13 @@ enum ZhihuArticleFormatter {
         light: UIColor(hex: 0x8590A6),
         dark: UIColor(white: 1.0, alpha: 0.48)
     )
+    /// Upvote, collect and comment counts, clear of `mutedInk`'s notes.
+    static let statInk = Theme.dynamic(
+        light: UIColor(hex: 0x6B7588),
+        dark: UIColor(white: 1.0, alpha: 0.64)
+    )
     static let chipFill = Theme.dynamic(
-        light: UIColor(hex: 0xF6F7F9),
+        light: UIColor(hex: 0xF6F7F8),
         dark: UIColor(white: 1.0, alpha: 0.08)
     )
 
@@ -256,8 +261,8 @@ enum ZhihuArticleFormatter {
 // MARK: - ZhihuArticleViewController
 
 /// Official Zhihu-style answer / article detail screen:
-/// clean white top bar, bold question header + answer switcher, 38pt author bar with `#EBF5FF`
-/// `+ 关注` pill, `N 人赞同了该回答` sub-meta, spacious 16.5pt typography with full-width inline
+/// clean white top bar, semibold question header + answer switcher, 36pt author bar with `#EBF5FF`
+/// `+ 关注` pill, `N 人赞同了该回答` sub-meta, spacious 16pt typography with full-width inline
 /// images, and fixed bottom interaction bar (compact author chip + upvote/downvote/collect/comments).
 @MainActor
 final class ZhihuArticleViewController: UIViewController {
@@ -437,7 +442,7 @@ final class ZhihuArticleViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = Theme.surface
+        view.backgroundColor = Theme.notePage
         buildNavigationBar()
         buildScrollContent()
         buildBottomBar()
@@ -473,7 +478,7 @@ final class ZhihuArticleViewController: UIViewController {
 
     private func buildNavigationBar() {
         navAppearance.configureWithOpaqueBackground()
-        navAppearance.backgroundColor = Theme.surface
+        navAppearance.backgroundColor = Theme.notePage
         navAppearance.shadowColor = .clear
         navigationItem.standardAppearance = navAppearance
         navigationItem.scrollEdgeAppearance = navAppearance
@@ -525,7 +530,7 @@ final class ZhihuArticleViewController: UIViewController {
     // MARK: - Content Construction
 
     private func buildScrollContent() {
-        scrollView.backgroundColor = Theme.surface
+        scrollView.backgroundColor = Theme.notePage
         scrollView.alwaysBounceVertical = true
         scrollView.delegate = self
         scrollView.translatesAutoresizingMaskIntoConstraints = false
@@ -544,18 +549,16 @@ final class ZhihuArticleViewController: UIViewController {
         scrollView.addSubview(contentStack)
 
         // 1. Question / Article Header
-        headerContainer.backgroundColor = Theme.surface
+        headerContainer.backgroundColor = Theme.notePage
         headerContainer.translatesAutoresizingMaskIntoConstraints = false
 
-        titleLabel.font = .systemFont(ofSize: 20.5, weight: .bold)
-        titleLabel.textColor = Theme.textPrimary
         titleLabel.numberOfLines = 0
         titleLabel.accessibilityIdentifier = "zhihu.article.title"
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         headerContainer.addSubview(titleLabel)
 
         var pickerCfg = UIButton.Configuration.filled()
-        pickerCfg.baseBackgroundColor = Theme.surface
+        pickerCfg.baseBackgroundColor = Theme.notePage
         pickerCfg.baseForegroundColor = Theme.textPrimary
         pickerCfg.cornerStyle = .capsule
         pickerCfg.image = UIImage(
@@ -646,11 +649,11 @@ final class ZhihuArticleViewController: UIViewController {
             answerPickerCircleButton.widthAnchor.constraint(equalToConstant: 32),
             answerPickerCircleButton.heightAnchor.constraint(equalToConstant: 32),
 
-            headerMetaStack.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 8),
+            headerMetaStack.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 10),
             headerMetaStack.leadingAnchor.constraint(equalTo: headerContainer.leadingAnchor, constant: 16),
             headerMetaStack.trailingAnchor.constraint(equalTo: headerContainer.trailingAnchor, constant: -16),
 
-            headerHairline.topAnchor.constraint(equalTo: headerMetaStack.bottomAnchor, constant: 12),
+            headerHairline.topAnchor.constraint(equalTo: headerMetaStack.bottomAnchor, constant: 14),
             headerHairline.leadingAnchor.constraint(equalTo: headerContainer.leadingAnchor),
             headerHairline.trailingAnchor.constraint(equalTo: headerContainer.trailingAnchor),
             headerHairline.bottomAnchor.constraint(equalTo: headerContainer.bottomAnchor),
@@ -688,7 +691,7 @@ final class ZhihuArticleViewController: UIViewController {
     // MARK: - Fixed Bottom Interaction Bar
 
     private func buildBottomBar() {
-        bottomBar.backgroundColor = Theme.surface
+        bottomBar.backgroundColor = Theme.notePage
         bottomBar.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(bottomBar)
 
@@ -1001,12 +1004,12 @@ final class ZhihuArticleViewController: UIViewController {
     private func renderHeader() {
         let rawTitle = (rootDetail?.card.title).flatMap { $0.isEmpty ? nil : $0 } ?? card.title
         let titlePara = NSMutableParagraphStyle()
-        titlePara.lineSpacing = 5
+        titlePara.lineSpacing = 6
         titleLabel.attributedText = NSAttributedString(
             string: rawTitle,
             attributes: [
-                .font: UIFont.systemFont(ofSize: 20.5, weight: .bold),
-                .foregroundColor: Theme.textPrimary,
+                .font: UIFont.systemFont(ofSize: 20, weight: .semibold),
+                .foregroundColor: Theme.noteInk,
                 .paragraphStyle: titlePara,
             ]
         )
@@ -1057,14 +1060,14 @@ final class ZhihuArticleViewController: UIViewController {
         questionDescLabel.isHidden = desc.isEmpty
         if !desc.isEmpty {
             let para = NSMutableParagraphStyle()
-            para.lineSpacing = 4
+            para.lineSpacing = 5.5
             para.lineBreakMode = expanded ? .byWordWrapping : .byTruncatingTail
             questionDescLabel.numberOfLines = expanded ? 0 : 3
             questionDescLabel.attributedText = NSAttributedString(
                 string: desc,
                 attributes: [
                     .font: UIFont.systemFont(ofSize: 14, weight: .regular),
-                    .foregroundColor: Theme.textSecondary,
+                    .foregroundColor: Theme.noteActionInk,
                     .paragraphStyle: para,
                 ]
             )

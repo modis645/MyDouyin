@@ -238,9 +238,12 @@ final class CommentsSheetController: UIViewController {
         if isBeingDismissed, draftText.isEmpty { setReplyTarget(nil) }
     }
 
+    /// A Q&A site's comments read on its article page's own white.
+    private var pageColor: UIColor { card.source.isFeedLayout ? Theme.notePage : Theme.canvas }
+
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = Theme.canvas
+        view.backgroundColor = pageColor
 
         setupHeader()
         setupTableView()
@@ -262,7 +265,7 @@ final class CommentsSheetController: UIViewController {
     // MARK: - Setup
 
     private func setupHeader() {
-        headerContainer.backgroundColor = Theme.canvas
+        headerContainer.backgroundColor = pageColor
         headerContainer.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(headerContainer)
 
@@ -455,7 +458,7 @@ final class CommentsSheetController: UIViewController {
     }
 
     private func setupTableView() {
-        tableView.backgroundColor = Theme.canvas
+        tableView.backgroundColor = pageColor
         tableView.separatorStyle = .none
         tableView.keyboardDismissMode = .interactive
         tableView.rowHeight = UITableView.automaticDimension
@@ -473,11 +476,11 @@ final class CommentsSheetController: UIViewController {
 
     /// Bottom compose bar riding `keyboardLayoutGuide`.
     private func setupFooter() {
-        footerBackdrop.backgroundColor = Theme.canvas
+        footerBackdrop.backgroundColor = pageColor
         footerBackdrop.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(footerBackdrop)
 
-        footerContainer.backgroundColor = Theme.canvas
+        footerContainer.backgroundColor = pageColor
         footerContainer.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(footerContainer)
 
@@ -506,7 +509,7 @@ final class CommentsSheetController: UIViewController {
         inputField.placeholder = "有什么想法，展开说说"
         inputField.font = .systemFont(ofSize: 14.5, weight: .regular)
         inputField.textColor = Theme.textPrimary
-        inputField.backgroundColor = Theme.surfaceElevated
+        inputField.backgroundColor = card.source.isFeedLayout ? Theme.noteField : Theme.surfaceElevated
         inputField.applyContinuousCorners(19)
         inputField.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 15, height: 1))
         inputField.leftViewMode = .always
@@ -1375,6 +1378,14 @@ private final class DouyinCommentCell: UITableViewCell {
     private let collapseButton = UIButton(type: .custom)
 
     private var configuredItemId = ""
+    /// The reading typography of `CommentRowView.noteStyle`, for a Q&A site's comments.
+    private var noteStyle = false
+    private var nameInk: UIColor { noteStyle ? Theme.noteAuthor : Theme.textSecondary }
+    private var nameWeight: UIFont.Weight { noteStyle ? .regular : .medium }
+    private var metaInk: UIColor { noteStyle ? Theme.noteAuthor : Theme.textTertiary }
+    private var actionInk: UIColor { noteStyle ? Theme.noteActionInk : Theme.textSecondary }
+    private var bodyInk: UIColor { noteStyle ? Theme.noteInk : Theme.textPrimary }
+    private var bodyLineSpacing: CGFloat { noteStyle ? 5.5 : 4 }
     private var onReply: (() -> Void)?
     private var onReplyToReply: ((CommentReplyItem) -> Void)?
     private var onToggleLike: (() -> Void)?
@@ -1433,8 +1444,6 @@ private final class DouyinCommentCell: UITableViewCell {
         authorRow.alignment = .center
         authorRow.spacing = 6
 
-        authorLabel.font = .systemFont(ofSize: 13, weight: .medium)
-        authorLabel.textColor = Theme.textSecondary
         tagBadge.isHidden = true
 
         authorRow.addArrangedSubview(authorLabel)
@@ -1470,12 +1479,10 @@ private final class DouyinCommentCell: UITableViewCell {
 
         // Unified bottom meta + reply + heart row (matching official Douyin)
         metaLabel.font = .systemFont(ofSize: 12, weight: .regular)
-        metaLabel.textColor = Theme.textTertiary
         metaLabel.translatesAutoresizingMaskIntoConstraints = false
 
         replyActionButton.setTitle("回复", for: .normal)
         replyActionButton.titleLabel?.font = .systemFont(ofSize: 12, weight: .medium)
-        replyActionButton.setTitleColor(Theme.textSecondary, for: .normal)
         replyActionButton.contentEdgeInsets = UIEdgeInsets(top: 2, left: 6, bottom: 2, right: 6)
         replyActionButton.translatesAutoresizingMaskIntoConstraints = false
         replyActionButton.addTarget(self, action: #selector(handleReply), for: .touchUpInside)
@@ -1594,6 +1601,9 @@ private final class DouyinCommentCell: UITableViewCell {
     ) {
         configuredItemId = item.id
         configuredText = item.text
+        noteStyle = source.isFeedLayout
+        backgroundColor = noteStyle ? Theme.notePage : Theme.canvas
+        contentView.backgroundColor = backgroundColor
         self.translations = translations
         self.onReply = onReply
         self.onReplyToReply = onReplyToReply
@@ -1606,7 +1616,10 @@ private final class DouyinCommentCell: UITableViewCell {
 
         avatarView.configure(name: item.author, mood: item.avatarMood, fontSize: 14, avatarURL: item.avatarURL)
         authorLabel.text = item.author
-        authorLabel.textColor = Theme.textSecondary
+        authorLabel.font = .systemFont(ofSize: 13, weight: nameWeight)
+        authorLabel.textColor = nameInk
+        metaLabel.textColor = metaInk
+        replyActionButton.setTitleColor(actionInk, for: .normal)
 
         if item.isAuthor {
             tagBadge.isHidden = false
@@ -1686,7 +1699,7 @@ private final class DouyinCommentCell: UITableViewCell {
     }
 
     private func applyItemBody(_ item: CommentItem) {
-        let textColor = Theme.textPrimary.resolvedColor(with: traitCollection)
+        let textColor = bodyInk.resolvedColor(with: traitCollection)
         let linkColor = PlayerPalette.linkBlue.resolvedColor(with: traitCollection)
         let targetId = item.id
         let translated = translations[item.id]?.shownText
@@ -1696,6 +1709,7 @@ private final class DouyinCommentCell: UITableViewCell {
             font: .systemFont(ofSize: 15, weight: .regular),
             color: textColor,
             linkColor: linkColor,
+            lineSpacing: bodyLineSpacing,
             onEmotesLoaded: { [weak self] in
                 guard let self, self.configuredItemId == targetId else { return }
                 self.applyItemBody(item)
@@ -1706,7 +1720,7 @@ private final class DouyinCommentCell: UITableViewCell {
     }
 
     private func applyReplyBody(_ reply: CommentReplyItem, to label: CommentBodyLabel, parentId: String) {
-        let textColor = Theme.textPrimary.resolvedColor(with: traitCollection)
+        let textColor = bodyInk.resolvedColor(with: traitCollection)
         let linkColor = PlayerPalette.linkBlue.resolvedColor(with: traitCollection)
         let translated = translations[reply.id]?.shownText
         label.attributedText = CommentRichText.make(
@@ -1715,6 +1729,7 @@ private final class DouyinCommentCell: UITableViewCell {
             font: .systemFont(ofSize: 14.5, weight: .regular),
             color: textColor,
             linkColor: linkColor,
+            lineSpacing: bodyLineSpacing,
             onEmotesLoaded: { [weak self, weak label] in
                 guard let self, let label, self.configuredItemId == parentId else { return }
                 self.applyReplyBody(reply, to: label, parentId: parentId)
@@ -1732,11 +1747,11 @@ private final class DouyinCommentCell: UITableViewCell {
         subAvatar.translatesAutoresizingMaskIntoConstraints = false
 
         let nameLabel = UILabel()
-        let nameInk = Theme.textSecondary.resolvedColor(with: traitCollection)
+        let nameInk = self.nameInk.resolvedColor(with: traitCollection)
         let nameAttr = NSMutableAttributedString(
             string: reply.author,
             attributes: [
-                .font: UIFont.systemFont(ofSize: 12.5, weight: .medium),
+                .font: UIFont.systemFont(ofSize: 12.5, weight: nameWeight),
                 .foregroundColor: nameInk,
             ]
         )
@@ -1756,7 +1771,7 @@ private final class DouyinCommentCell: UITableViewCell {
             nameAttr.append(NSAttributedString(
                 string: reply.replyTo,
                 attributes: [
-                    .font: UIFont.systemFont(ofSize: 12.5, weight: .medium),
+                    .font: UIFont.systemFont(ofSize: 12.5, weight: nameWeight),
                     .foregroundColor: nameInk,
                 ]
             ))
@@ -1814,13 +1829,13 @@ private final class DouyinCommentCell: UITableViewCell {
         let subTime = MediaFormat.douyinCommentTime(reply.timeText)
         subMetaLabel.text = [subTime, reply.location].filter { !$0.isEmpty }.joined(separator: " · ")
         subMetaLabel.font = .systemFont(ofSize: 12, weight: .regular)
-        subMetaLabel.textColor = Theme.textTertiary
+        subMetaLabel.textColor = metaInk
         subMetaLabel.translatesAutoresizingMaskIntoConstraints = false
 
         let subReplyBtn = UIButton(type: .custom)
         subReplyBtn.setTitle("回复", for: .normal)
         subReplyBtn.titleLabel?.font = .systemFont(ofSize: 12, weight: .medium)
-        subReplyBtn.setTitleColor(Theme.textSecondary, for: .normal)
+        subReplyBtn.setTitleColor(actionInk, for: .normal)
         subReplyBtn.contentEdgeInsets = UIEdgeInsets(top: 2, left: 6, bottom: 2, right: 6)
         subReplyBtn.isHidden = !canReply
         subReplyBtn.translatesAutoresizingMaskIntoConstraints = false
@@ -1893,7 +1908,7 @@ private final class DouyinCommentCell: UITableViewCell {
         button.accessibilityValue = "\(count)"
         button.isHidden = !canLike && count == 0
         let activeRed = UIColor(hex: 0xFE2C55)
-        let ink = liked ? activeRed : Theme.textTertiary.resolvedColor(with: traitCollection)
+        let ink = liked ? activeRed : (noteStyle ? actionInk : Theme.textTertiary).resolvedColor(with: traitCollection)
         let attr = NSMutableAttributedString()
         if let heart = UIImage(
             systemName: liked ? "heart.fill" : "heart",

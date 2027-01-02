@@ -3,7 +3,7 @@ import UIKit
 /// Official X / Twitter mobile tweet thread & reply detail screen:
 /// clean opaque `< 帖子` navigation bar (zero overlap with content, swipe-back enabled),
 /// focal tweet (`42pt` avatar, bold name + verified + `@handle`, `+ 关注` / `已关注` pill,
-/// `16.5pt` full text + translation + full media/video/linkCard/quoted tweet, timestamp & stats
+/// `16pt` full text + translation + full media/video/linkCard/quoted tweet, timestamp & stats
 /// divider, action bar), high-contrast threaded replies, and fixed bottom `发布你的回复` composer.
 @MainActor
 final class TweetDetailViewController: UIViewController {
@@ -72,9 +72,7 @@ final class TweetDetailViewController: UIViewController {
 
     // Focal tweet content
     private let bodyLabel = CommentBodyLabel()
-    private let translationBox = UIStackView()
-    private let translationAttrLabel = UILabel()
-    private let translationTextLabel = UILabel()
+    private let translationView = XTimelineTranslationView(maxLines: 0)
     private let mediaGrid = XTimelineMediaGridView()
     private let linkCardView = XTimelineLinkCardView()
     private let quotedCardView = XTimelineQuotedCardView()
@@ -173,7 +171,7 @@ final class TweetDetailViewController: UIViewController {
         appearance.backgroundColor = XTimelinePalette.canvas
         appearance.shadowColor = .clear
         appearance.titleTextAttributes = [
-            .font: UIFont.systemFont(ofSize: 17, weight: .bold),
+            .font: UIFont.systemFont(ofSize: 17, weight: .semibold),
             .foregroundColor: XTimelinePalette.textPrimary,
         ]
         navigationItem.standardAppearance = appearance
@@ -238,7 +236,7 @@ final class TweetDetailViewController: UIViewController {
         let focalStack = UIStackView()
         focalStack.axis = .vertical
         focalStack.alignment = .fill
-        focalStack.spacing = 12
+        focalStack.spacing = 14
         focalStack.isLayoutMarginsRelativeArrangement = true
         focalStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 14, leading: 16, bottom: 0, trailing: 16)
 
@@ -252,7 +250,7 @@ final class TweetDetailViewController: UIViewController {
         avatarView.translatesAutoresizingMaskIntoConstraints = false
         authorTap.addSubview(avatarView)
 
-        nameLabel.font = .systemFont(ofSize: 15.5, weight: .bold)
+        nameLabel.font = .systemFont(ofSize: 15.5, weight: .semibold)
         nameLabel.textColor = XTimelinePalette.textPrimary
         nameLabel.lineBreakMode = .byTruncatingTail
 
@@ -270,7 +268,7 @@ final class TweetDetailViewController: UIViewController {
         nameRow.alignment = .center
         nameRow.spacing = 4
 
-        handleLabel.font = .systemFont(ofSize: 14.5, weight: .regular)
+        handleLabel.font = .systemFont(ofSize: 13.5, weight: .regular)
         handleLabel.textColor = XTimelinePalette.textSecondary
         handleLabel.lineBreakMode = .byTruncatingTail
 
@@ -311,7 +309,7 @@ final class TweetDetailViewController: UIViewController {
         ])
         focalStack.addArrangedSubview(authorRow)
 
-        // Focal body text (16.5pt, link taps + long-press copy)
+        // Focal body text (16pt, link taps + long-press copy)
         bodyLabel.numberOfLines = 0
         bodyLabel.isUserInteractionEnabled = true
         bodyLabel.accessibilityIdentifier = "tweet.body"
@@ -319,19 +317,7 @@ final class TweetDetailViewController: UIViewController {
         bodyLabel.addInteraction(UIContextMenuInteraction(delegate: self))
         focalStack.addArrangedSubview(bodyLabel)
 
-        // Translation block
-        translationBox.axis = .vertical
-        translationBox.alignment = .fill
-        translationBox.spacing = 4
-        translationBox.isHidden = true
-        translationAttrLabel.font = .systemFont(ofSize: 12.5, weight: .medium)
-        translationAttrLabel.textColor = XTimelinePalette.textSecondary
-        translationTextLabel.font = .systemFont(ofSize: 15.5, weight: .regular)
-        translationTextLabel.textColor = XTimelinePalette.textPrimary
-        translationTextLabel.numberOfLines = 0
-        translationBox.addArrangedSubview(translationAttrLabel)
-        translationBox.addArrangedSubview(translationTextLabel)
-        focalStack.addArrangedSubview(translationBox)
+        focalStack.addArrangedSubview(translationView)
 
         // Media, link card, quoted tweet
         mediaGrid.isHidden = true
@@ -395,12 +381,12 @@ final class TweetDetailViewController: UIViewController {
 
         repliesStack.axis = .vertical
         repliesStack.alignment = .fill
-        repliesStack.spacing = 6
+        repliesStack.spacing = 0
         repliesStack.accessibilityIdentifier = "tweet.replies"
         repliesWrapper.addArrangedSubview(repliesStack)
 
         var footerCfg = UIButton.Configuration.plain()
-        footerCfg.baseForegroundColor = XTimelinePalette.textSecondary
+        footerCfg.baseForegroundColor = XTimelinePalette.actionInk
         repliesFooter.configuration = footerCfg
         repliesFooter.accessibilityIdentifier = "tweet.replies.footer"
         repliesFooter.heightAnchor.constraint(greaterThanOrEqualToConstant: 52).isActive = true
@@ -434,10 +420,10 @@ final class TweetDetailViewController: UIViewController {
         bottomBar.addSubview(topLine)
 
         var pillCfg = UIButton.Configuration.filled()
-        pillCfg.baseBackgroundColor = Theme.well
-        pillCfg.baseForegroundColor = XTimelinePalette.textSecondary
+        pillCfg.baseBackgroundColor = Theme.noteField
+        pillCfg.baseForegroundColor = XTimelinePalette.actionInk
         pillCfg.cornerStyle = .capsule
-        pillCfg.title = "发布你的回复"
+        pillCfg.attributedTitle = AttributedString("发布你的回复", attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 14.5)]))
         pillCfg.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
         replyPillButton.configuration = pillCfg
         replyPillButton.contentHorizontalAlignment = .leading
@@ -482,7 +468,7 @@ final class TweetDetailViewController: UIViewController {
         topLine.translatesAutoresizingMaskIntoConstraints = false
         composerBar.addSubview(topLine)
 
-        inputField.backgroundColor = Theme.well
+        inputField.backgroundColor = Theme.noteField
         inputField.layer.cornerRadius = 18
         inputField.font = .systemFont(ofSize: 15)
         inputField.textColor = XTimelinePalette.textPrimary
@@ -563,22 +549,11 @@ final class TweetDetailViewController: UIViewController {
         if !model.bodyText.isEmpty {
             bodyLabel.attributedText = XTimelineTextFormatter.attributed(
                 model.bodyText,
-                font: .systemFont(ofSize: 16.5, weight: .regular),
-                lineSpacing: 4.5
+                font: .systemFont(ofSize: 16, weight: .regular),
+                lineSpacing: 6.5
             )
         }
-
-        if let tr = model.translation {
-            translationBox.isHidden = false
-            translationAttrLabel.text = tr.attribution
-            translationTextLabel.attributedText = XTimelineTextFormatter.attributed(
-                tr.text,
-                font: .systemFont(ofSize: 15.5, weight: .regular),
-                lineSpacing: 4
-            )
-        } else {
-            translationBox.isHidden = true
-        }
+        translationView.configure(with: model.translation, fontSize: 15.5, lineSpacing: 6)
 
         let contentWidth = max(view.bounds.width - 32, 320)
         mediaGrid.configure(
@@ -603,7 +578,7 @@ final class TweetDetailViewController: UIViewController {
         let title = followed ? "已关注" : "关注"
         cfg.attributedTitle = AttributedString(
             title,
-            attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 13.5, weight: .bold)])
+            attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 13.5, weight: .semibold)])
         )
         if followed {
             cfg.baseBackgroundColor = .clear
@@ -622,7 +597,7 @@ final class TweetDetailViewController: UIViewController {
         let model = activeModel
         let metaAttr = NSMutableAttributedString()
         let boldAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.monospacedDigitSystemFont(ofSize: 13.5, weight: .semibold),
+            .font: UIFont.monospacedDigitSystemFont(ofSize: 13.5, weight: .medium),
             .foregroundColor: XTimelinePalette.textPrimary,
         ]
         let dimAttrs: [NSAttributedString.Key: Any] = [
@@ -658,30 +633,30 @@ final class TweetDetailViewController: UIViewController {
         let totalReplies = max(commentCount, comments.items.count)
         replyActionBtn.configure(
             symbol: "bubble.left",
-            tint: XTimelinePalette.textSecondary,
+            tint: XTimelinePalette.actionInk,
             text: XTimelinePostModel.formatCount(totalReplies),
             accessibilityLabel: "回复"
         )
         repostActionBtn.configure(
             symbol: "arrow.2.squarepath",
-            tint: reposted ? XTimelinePalette.repostGreen : XTimelinePalette.textSecondary,
+            tint: reposted ? XTimelinePalette.repostGreen : XTimelinePalette.actionInk,
             text: XTimelinePostModel.formatCount(repostCount),
             accessibilityLabel: reposted ? "取消转帖" : "转帖"
         )
         likeActionBtn.configure(
             symbol: liked ? "heart.fill" : "heart",
-            tint: liked ? XTimelinePalette.likePink : XTimelinePalette.textSecondary,
+            tint: liked ? XTimelinePalette.likePink : XTimelinePalette.actionInk,
             text: XTimelinePostModel.formatCount(likeCount),
             accessibilityLabel: liked ? "取消喜欢" : "喜欢"
         )
         bookmarkActionBtn.configure(
             symbol: collected ? "bookmark.fill" : "bookmark",
-            tint: collected ? XTimelinePalette.xBlue : XTimelinePalette.textSecondary,
+            tint: collected ? XTimelinePalette.xBlue : XTimelinePalette.actionInk,
             accessibilityLabel: collected ? "取消书签" : "书签"
         )
         shareActionBtn.configure(
             symbol: "square.and.arrow.up",
-            tint: XTimelinePalette.textSecondary,
+            tint: XTimelinePalette.actionInk,
             accessibilityLabel: "分享"
         )
     }
@@ -790,8 +765,9 @@ final class TweetDetailViewController: UIViewController {
             content: CommentContent(item),
             accent: XTimelinePalette.xBlue,
             accentInk: .white,
-            avatarSize: 36,
-            canReply: canCompose
+            avatarSize: 32,
+            canReply: canCompose,
+            noteStyle: true
         )
         row.translatesAutoresizingMaskIntoConstraints = false
         let target = ReplyTarget(parentId: item.id, replyId: nil, name: item.author)
@@ -808,9 +784,10 @@ final class TweetDetailViewController: UIViewController {
                 content: CommentContent(reply),
                 accent: XTimelinePalette.xBlue,
                 accentInk: .white,
-                avatarSize: 22,
+                avatarSize: 20,
                 canReply: canCompose,
-                compact: true
+                compact: true,
+                noteStyle: true
             )
             let replyTarget = ReplyTarget(parentId: item.id, replyId: reply.id, name: reply.author)
             replyRow.onReply = { [weak self] in self?.beginCompose(replyTarget) }
@@ -829,7 +806,7 @@ final class TweetDetailViewController: UIViewController {
             let remaining = max(0, item.replyCount - item.replies.count)
             var cfg = UIButton.Configuration.plain()
             cfg.contentInsets = NSDirectionalEdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0)
-            cfg.baseForegroundColor = XTimelinePalette.xBlue
+            cfg.baseForegroundColor = Theme.noteLink
             cfg.showsActivityIndicator = loading
             cfg.attributedTitle = AttributedString(
                 loading ? "加载中…" : (item.replies.isEmpty && remaining > 0 ? "查看 \(remaining) 条回复" : "查看更多回复"),

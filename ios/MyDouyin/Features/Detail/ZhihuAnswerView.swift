@@ -72,7 +72,7 @@ final class ZhihuAnswerView: UIStackView {
         addArrangedSubview(gap)
 
         // Author bar
-        authorBar.backgroundColor = Theme.surface
+        authorBar.backgroundColor = Theme.notePage
         authorBar.translatesAutoresizingMaskIntoConstraints = false
 
         authorControl.addAction(UIAction { [weak self] _ in self?.onOpenAuthor?() }, for: .touchUpInside)
@@ -84,11 +84,11 @@ final class ZhihuAnswerView: UIStackView {
         authorAvatarView.translatesAutoresizingMaskIntoConstraints = false
         authorControl.addSubview(authorAvatarView)
 
-        authorNameLabel.font = .systemFont(ofSize: 15, weight: .semibold)
-        authorNameLabel.textColor = Theme.textPrimary
+        authorNameLabel.font = .systemFont(ofSize: 14.5, weight: .medium)
+        authorNameLabel.textColor = Theme.noteInk
         authorNameLabel.lineBreakMode = .byTruncatingTail
 
-        authorHeadlineLabel.font = .systemFont(ofSize: 12.5, weight: .regular)
+        authorHeadlineLabel.font = .systemFont(ofSize: 12, weight: .regular)
         authorHeadlineLabel.textColor = ZhihuArticleFormatter.mutedInk
         authorHeadlineLabel.lineBreakMode = .byTruncatingTail
 
@@ -108,7 +108,7 @@ final class ZhihuAnswerView: UIStackView {
         authorBar.addSubview(followButton)
 
         NSLayoutConstraint.activate([
-            authorControl.topAnchor.constraint(equalTo: authorBar.topAnchor, constant: 14),
+            authorControl.topAnchor.constraint(equalTo: authorBar.topAnchor, constant: 16),
             authorControl.leadingAnchor.constraint(equalTo: authorBar.leadingAnchor, constant: 16),
             authorControl.trailingAnchor.constraint(lessThanOrEqualTo: followButton.leadingAnchor, constant: -12),
             authorControl.bottomAnchor.constraint(equalTo: authorBar.bottomAnchor, constant: -8),
@@ -117,8 +117,8 @@ final class ZhihuAnswerView: UIStackView {
             authorAvatarView.centerYAnchor.constraint(equalTo: authorControl.centerYAnchor),
             authorAvatarView.topAnchor.constraint(greaterThanOrEqualTo: authorControl.topAnchor),
             authorAvatarView.bottomAnchor.constraint(lessThanOrEqualTo: authorControl.bottomAnchor),
-            authorAvatarView.widthAnchor.constraint(equalToConstant: 38),
-            authorAvatarView.heightAnchor.constraint(equalToConstant: 38),
+            authorAvatarView.widthAnchor.constraint(equalToConstant: 36),
+            authorAvatarView.heightAnchor.constraint(equalToConstant: 36),
 
             authorTextStack.leadingAnchor.constraint(equalTo: authorAvatarView.trailingAnchor, constant: 10),
             authorTextStack.trailingAnchor.constraint(equalTo: authorControl.trailingAnchor),
@@ -132,7 +132,7 @@ final class ZhihuAnswerView: UIStackView {
 
         // Sub-meta line ("288 人赞同了该回答")
         let subMetaContainer = UIView()
-        subMetaLabel.font = .systemFont(ofSize: 13, weight: .regular)
+        subMetaLabel.font = .systemFont(ofSize: 12.5, weight: .regular)
         subMetaLabel.textColor = ZhihuArticleFormatter.mutedInk
         subMetaLabel.accessibilityIdentifier = "zhihu.article.submeta"
         subMetaLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -194,7 +194,7 @@ final class ZhihuAnswerView: UIStackView {
         // Body
         bodyStack.axis = .vertical
         bodyStack.alignment = .fill
-        bodyStack.spacing = 16
+        bodyStack.spacing = 20 // 12 clear of the lines' own 8
         bodyStack.isLayoutMarginsRelativeArrangement = true
         bodyStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 6, leading: 16, bottom: 24, trailing: 16)
         bodyStack.accessibilityIdentifier = "zhihu.article.body"
@@ -299,13 +299,12 @@ final class ZhihuAnswerView: UIStackView {
                     label.text = text
                 } else {
                     let para = NSMutableParagraphStyle()
-                    para.lineHeightMultiple = 1.68
-                    para.paragraphSpacing = 0
+                    para.lineSpacing = 8
                     label.attributedText = NSAttributedString(
                         string: text,
                         attributes: [
-                            .font: UIFont.systemFont(ofSize: 16.5, weight: .regular),
-                            .foregroundColor: Theme.textPrimary,
+                            .font: UIFont.systemFont(ofSize: 16, weight: .regular),
+                            .foregroundColor: Theme.noteInk,
                             .paragraphStyle: para,
                         ]
                     )

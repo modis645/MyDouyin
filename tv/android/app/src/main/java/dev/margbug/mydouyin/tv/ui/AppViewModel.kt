@@ -357,6 +357,8 @@ data class DynamicPostUi(
     /** A photo note's topics and its like, collect and follow, from its detail (#1484). */
     val tags: List<String> = emptyList(),
     val actions: PlayActions = PlayActions(),
+    /** The post that quotes this one, when it was opened from there: back goes to it. */
+    val from: DynamicPostUi? = null,
 )
 
 /** Computes the initial episode/chapter group so DetailScreen opens on the resumed chapter's range. */
@@ -738,6 +740,9 @@ internal interface BackgroundAudio {
 }
 
 internal val Mode.isTwitter: Boolean get() = id == "twitter"
+
+/** Whether the mode's lists are text to read, on a plain white or black page: 推特 and 知乎. */
+internal fun AppViewModel.readsOnPlainPage(): Boolean = mode.isTwitter || isFeedLayoutMode(mode)
 
 private fun MediaCard.isTwitterVideo() = source.isTwitter && extra["playable"]?.jsonPrimitive?.booleanOrNull == true
 
@@ -3816,8 +3821,9 @@ class AppViewModel internal constructor(
     fun openDynamicPost(card: MediaCard) {
         if (unlockFirst(card.source) { openDynamicPost(card) }) return
         postJob?.cancel()
-        dynamicPost = DynamicPostUi(card)
-        intent(UiIntent.OpenModal(ModalKind.DYNAMIC_POST))
+        val from = dynamicPost?.takeIf { (remote as? RemoteState.Modal)?.kind == ModalKind.DYNAMIC_POST }
+        dynamicPost = DynamicPostUi(card, from = from)
+        if (from == null) intent(UiIntent.OpenModal(ModalKind.DYNAMIC_POST))
         val c = client ?: return
         if (card.isPhotoNote) return loadPhotoNote(c, card)
         val opusId = card.extra["opusId"] ?: return
@@ -3919,6 +3925,15 @@ class AppViewModel internal constructor(
         if (cur.fullscreenImage != fullscreen) {
             dynamicPost = cur.copy(fullscreenImage = fullscreen)
         }
+    }
+
+    /** Back from a post: to the one it was opened from, else out. */
+    internal fun backFromDynamicPost() {
+        val from = dynamicPost?.from ?: return closeDynamicPost()
+        postJob?.cancel()
+        dynamicPost = from
+        val c = client ?: return
+        if (from.actions == PlayActions()) loadPhotoNote(c, from.card) // it was left before its detail came
     }
 
     fun closeDynamicPost() {

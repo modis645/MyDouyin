@@ -77,6 +77,7 @@ import dev.margbug.mydouyin.tv.core.PostBlock
 import dev.margbug.mydouyin.tv.core.authorAvatarUrl
 import dev.margbug.mydouyin.tv.image.downloadImages
 import dev.margbug.mydouyin.tv.ui.phone.PhoneDynamicPostSheet
+import dev.margbug.mydouyin.tv.ui.phone.PhoneTweetPage
 import dev.margbug.mydouyin.tv.ui.phone.PhoneImageGallery
 import dev.margbug.mydouyin.tv.ui.theme.Glyph
 import dev.margbug.mydouyin.tv.ui.theme.LocalAccent
@@ -238,8 +239,8 @@ internal fun DynamicTextCardSurface(card: MediaCard, modifier: Modifier = Modifi
 /** Full-content viewer for a Bilibili dynamic post (image gallery, text, and forwarded posts). */
 @Composable
 internal fun DynamicPostModal(vm: AppViewModel) {
-    if (!LocalIsTv.current) return PhoneDynamicPostSheet(vm)
     val ui = vm.dynamicPost ?: return
+    if (!LocalIsTv.current) return if (ui.card.source.isTwitter) PhoneTweetPage(vm, ui) else PhoneDynamicPostSheet(vm)
     val post = remember(ui.card) { parseDynamicPost(ui.card) }
     val body = ui.body
     val articleScroll = rememberLazyListState()

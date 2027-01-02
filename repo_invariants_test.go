@@ -967,7 +967,7 @@ var hostPluginIDRefs = map[string]int{
 	"tv/android/app/src/main/java/dev/margbug/mydouyin/tv/ui/ModeGroups.kt":                  1,
 	"tv/android/app/src/main/java/dev/margbug/mydouyin/tv/ui/SleepTimer.kt":                  1,
 	"tv/android/app/src/main/java/dev/margbug/mydouyin/tv/ui/designsystem/MyDouyinTokens.kt": 2,
-	"tv/android/app/src/main/java/dev/margbug/mydouyin/tv/ui/phone/PhoneBrowseScreen.kt":     4,
+	"tv/android/app/src/main/java/dev/margbug/mydouyin/tv/ui/phone/PhoneBrowseScreen.kt":     2,
 	"tv/android/app/src/main/java/dev/margbug/mydouyin/tv/ui/phone/PhoneLongOverviewTab.kt":  2,
 	"tv/android/app/src/main/java/dev/margbug/mydouyin/tv/ui/phone/PhoneLongPlayerScreen.kt": 1,
 	"tv/android/app/src/main/java/dev/margbug/mydouyin/tv/ui/phone/PhoneMediaCards.kt":       3,

@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -84,6 +85,7 @@ import dev.margbug.mydouyin.tv.ui.AppViewModel
 import dev.margbug.mydouyin.tv.ui.DetailUi
 import dev.margbug.mydouyin.tv.ui.LocalImageLoader
 import dev.margbug.mydouyin.tv.ui.designsystem.AvatarBadgeView
+import dev.margbug.mydouyin.tv.ui.designsystem.LocalMyDouyinColors
 import dev.margbug.mydouyin.tv.ui.designsystem.MyDouyinColors
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneBottomSheet
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneHairlineDivider
@@ -92,6 +94,8 @@ import dev.margbug.mydouyin.tv.ui.designsystem.PhoneIconButton
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneIcons
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneText
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneTypography
+import dev.margbug.mydouyin.tv.ui.designsystem.noteActionInk
+import dev.margbug.mydouyin.tv.ui.designsystem.onReadingPage
 import dev.margbug.mydouyin.tv.ui.designsystem.rememberPhoneHaptics
 import dev.margbug.mydouyin.tv.ui.valueOrNull
 import java.text.NumberFormat
@@ -512,6 +516,12 @@ internal fun PhoneZhihuDetailScreen(
     ui: DetailUi,
     blocked: Boolean = false,
 ) {
+    val reading = MyDouyinColors.current.onReadingPage()
+    CompositionLocalProvider(LocalMyDouyinColors provides reading) { ZhihuDetailPage(vm, ui, blocked) }
+}
+
+@Composable
+private fun ZhihuDetailPage(vm: AppViewModel, ui: DetailUi, blocked: Boolean) {
     val card = ui.card
     val rootDetail = ui.load.valueOrNull
     val rootEpisodes = remember(rootDetail) { rootDetail?.routes?.firstOrNull()?.episodes.orEmpty() }
@@ -989,7 +999,7 @@ internal fun PhoneZhihuDetailScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Row(
@@ -1001,9 +1011,9 @@ internal fun PhoneZhihuDetailScreen(
                                     text = displayTitle,
                                     modifier = Modifier.weight(1f),
                                     style = PhoneTypography.sheetTitle.copy(
-                                        fontSize = 20.5.sp,
-                                        lineHeight = 28.5.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 20.sp,
+                                        lineHeight = 29.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                     ),
                                     color = tokens.textPrimary,
                                 )
@@ -1064,8 +1074,8 @@ internal fun PhoneZhihuDetailScreen(
                                     if (questionDesc.isNotEmpty()) {
                                         PhoneText(
                                             text = questionDesc,
-                                            style = PhoneTypography.body.copy(fontSize = 14.sp, lineHeight = 21.sp),
-                                            color = tokens.textSecondary,
+                                            style = PhoneTypography.body.copy(fontSize = 14.sp, lineHeight = 23.sp),
+                                            color = tokens.noteActionInk,
                                             maxLines = if (expanded) Int.MAX_VALUE else 3,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -1136,7 +1146,7 @@ internal fun PhoneZhihuDetailScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
+                                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
@@ -1153,18 +1163,18 @@ internal fun PhoneZhihuDetailScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
-                                        AvatarBadgeView(name = authorName, url = authorAvatarOf(answer), size = 38.dp)
+                                        AvatarBadgeView(name = authorName, url = authorAvatarOf(answer), size = 36.dp)
                                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             PhoneText(
                                                 text = authorName,
-                                                style = PhoneTypography.label.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                                                style = PhoneTypography.label.copy(fontSize = 14.5.sp, fontWeight = FontWeight.Medium),
                                                 color = tokens.textPrimary,
                                                 maxLines = 1,
                                             )
                                             if (authorHeadline.isNotEmpty()) {
                                                 PhoneText(
                                                     text = authorHeadline,
-                                                    style = PhoneTypography.meta.copy(fontSize = 12.5.sp),
+                                                    style = PhoneTypography.meta,
                                                     color = mutedInk,
                                                     maxLines = 1,
                                                 )
@@ -1204,7 +1214,7 @@ internal fun PhoneZhihuDetailScreen(
                                 PhoneText(
                                     text = subMeta,
                                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp),
-                                    style = PhoneTypography.caption.copy(fontSize = 13.sp),
+                                    style = PhoneTypography.caption.copy(fontSize = 12.5.sp),
                                     color = mutedInk,
                                     maxLines = 1,
                                 )
@@ -1269,18 +1279,18 @@ internal fun PhoneZhihuDetailScreen(
                                             text = block.text,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 16.dp, vertical = 7.dp),
+                                                .padding(horizontal = 16.dp, vertical = 8.5.dp),
                                             style = if (block.isTimestamp) {
                                                 PhoneTypography.caption.copy(fontSize = 13.sp, lineHeight = 19.sp)
                                             } else {
-                                                PhoneTypography.body.copy(fontSize = 16.5.sp, lineHeight = 28.sp)
+                                                PhoneTypography.body.copy(fontSize = 16.sp, lineHeight = 27.sp)
                                             },
                                             color = if (block.isTimestamp) mutedInk else tokens.textPrimary,
                                         )
                                     }
                                 }
                                 is ZhihuArticleBlock.Image -> {
-                                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp)) {
                                         ZhihuInlineImage(
                                             url = block.url,
                                             heightToWidthRatio = block.heightToWidthRatio,
@@ -1499,6 +1509,7 @@ internal fun PhoneZhihuDetailScreen(
                     controller = controller,
                     core = core,
                     onVerify = vm::startVerification,
+                    noteStyle = true,
                     onDismiss = { commentsFor = null },
                 )
             }

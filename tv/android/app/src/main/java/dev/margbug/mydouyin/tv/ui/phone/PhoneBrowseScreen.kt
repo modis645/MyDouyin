@@ -120,6 +120,7 @@ import dev.margbug.mydouyin.tv.ui.designsystem.PhoneSegmentedControl
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneText
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneTypography
 import dev.margbug.mydouyin.tv.ui.designsystem.onNotePage
+import dev.margbug.mydouyin.tv.ui.isTwitter
 import dev.margbug.mydouyin.tv.ui.designsystem.rememberPhoneHaptics
 import dev.margbug.mydouyin.tv.ui.failedFilters
 import dev.margbug.mydouyin.tv.ui.gridEmptyState
@@ -208,8 +209,8 @@ internal fun phoneBrowseSections(
         if (items.isNotEmpty()) result += PhoneBrowseSection.Grid(title, style, items)
     }
 
-    if (mode.id == "twitter" && tab.id == "home") {
-        grid(null, PhoneCardStyle.SHORT_VIDEO)
+    if (mode.isTwitter && !tab.isImmersiveSwipe(mode)) {
+        grid(null, PhoneCardStyle.TWEET)
         return result
     }
 
@@ -463,8 +464,8 @@ private fun EditorialFeed(vm: AppViewModel, tab: ChannelTab) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = if (sections.firstOrNull() is PhoneBrowseSection.Hero) 0.dp else 10.dp, bottom = phoneListBottomPadding()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(top = if (mode.isTwitter || sections.firstOrNull() is PhoneBrowseSection.Hero) 0.dp else 10.dp, bottom = phoneListBottomPadding()),
+            verticalArrangement = Arrangement.spacedBy(if (mode.isTwitter) 0.dp else 14.dp), // posts meet at a hairline
         ) {
             if (mode == Mode.BILI && tab.id == "mine") item(key = "bili-mine-tabs") {
                 val collections = vm.feeds[key]?.filter?.get("tab") == "collections"
@@ -518,7 +519,8 @@ private fun EditorialFeed(vm: AppViewModel, tab: ChannelTab) {
                             mode == Mode.YOUTUBE && section.style == PhoneCardStyle.LANDSCAPE && vm.youtubeList -> 1
                             douyinGrid && section.style == PhoneCardStyle.SHORT_VIDEO -> douyinGridColumns(aspect, contentWidth)
                             // Douyin 推荐's grid keeps title, author, likes and duration legible on a phone (#936).
-                            (douyinGrid || mode.id == "twitter") && contentWidth < CompactTouchWidth -> 2
+                            section.style == PhoneCardStyle.TWEET -> 1
+                            douyinGrid && contentWidth < CompactTouchWidth -> 2
                             section.style == PhoneCardStyle.SHORT_VIDEO && contentWidth < CompactTouchWidth -> if (vm.shortCoversLarge) 2 else 3
                             else -> phoneGridColumns(section.style, contentWidth)
                         }

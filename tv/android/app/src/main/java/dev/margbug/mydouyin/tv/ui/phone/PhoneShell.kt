@@ -116,6 +116,8 @@ import dev.margbug.mydouyin.tv.ui.designsystem.glassDrop
 import dev.margbug.mydouyin.tv.ui.designsystem.modeAccentFor
 import dev.margbug.mydouyin.tv.ui.designsystem.rememberGlassBackdrop
 import dev.margbug.mydouyin.tv.ui.designsystem.onNotePage
+import dev.margbug.mydouyin.tv.ui.designsystem.onReadingPage
+import dev.margbug.mydouyin.tv.ui.readsOnPlainPage
 import dev.margbug.mydouyin.tv.ui.designsystem.rememberPhoneHaptics
 import dev.margbug.mydouyin.tv.ui.modeSupportsSearch
 import dev.margbug.mydouyin.tv.ui.rememberLocalBookPicker
@@ -166,7 +168,12 @@ internal fun PhoneShell(
     content: @Composable () -> Unit,
 ) {
     val theme = MyDouyinColors.current
-    val tokens = if (vm.page == Page.FEED && vm.modeInfo().isWaterfallLayout) theme.onNotePage() else theme
+    val tokens = when {
+        vm.page != Page.FEED -> theme
+        vm.modeInfo().isWaterfallLayout -> theme.onNotePage()
+        vm.readsOnPlainPage() -> theme.onReadingPage()
+        else -> theme
+    }
     val immersive = vm.immersiveBrowseChrome && vm.page == Page.FEED
     // 私信 opens over the feed as a page of the theme's own.
     if (immersive && vm.dm == null) StatusBarBackingEffect(dark = true)

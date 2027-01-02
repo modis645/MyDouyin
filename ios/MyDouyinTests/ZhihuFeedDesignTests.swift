@@ -395,6 +395,14 @@ final class ZhihuFeedDesignTests: XCTestCase {
         MockURLProtocol.route("/api/v1/modes/zhihu/detail", 200, Data(detailJSON.utf8))
         MockURLProtocol.route("/api/v1/modes/zhihu/chapter", 200, Data(chapterJSON.utf8))
 
+        MockURLProtocol.route("/api/v1/modes/zhihu/comments", 200, Data("""
+        {"items":[
+          {"id":"c1","author":"林深见鹿","text":"作为同行补充一点：吞吐上去之后，批量任务的等待时间确实短了很多，体感差别非常明显。","timeText":"2 小时前","location":"浙江","likeCount":326,"replyCount":1,
+           "replies":[{"id":"r1","author":"我滴谱面完成啦","replyTo":"林深见鹿","text":"对，日常写脚本够用了。","timeText":"1 小时前","likeCount":18}]},
+          {"id":"c2","author":"早起的程序员","text":"感谢分享，正好在选型。","timeText":"昨天 21:08","location":"北京","likeCount":12}
+        ],"canPost":true,"total":52}
+        """.utf8))
+
         let outDir = ProcessInfo.processInfo.environment["ZHIHU_SNAPSHOT_DIR"]
         let windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
 
@@ -450,6 +458,19 @@ final class ZhihuFeedDesignTests: XCTestCase {
             if let outDir, !outDir.isEmpty, let png = img.pngData() {
                 try png.write(to: URL(fileURLWithPath: outDir).appendingPathComponent(name))
             }
+        }
+
+        // 3. Its comments
+        store.settings.appearance = .light
+        let comments = CommentsSheetController(card: articleCard, store: store)
+        let commentsWin = makeWindow(root: comments, style: .light)
+        try await Task.sleepCompat(milliseconds: 600)
+        commentsWin.layoutIfNeeded()
+        let commentsImage = UIGraphicsImageRenderer(size: commentsWin.bounds.size).image { _ in
+            commentsWin.drawHierarchy(in: commentsWin.bounds, afterScreenUpdates: true)
+        }
+        if let outDir, !outDir.isEmpty, let png = commentsImage.pngData() {
+            try png.write(to: URL(fileURLWithPath: outDir).appendingPathComponent("zhihu-comments-light.png"))
         }
     }
 

@@ -89,7 +89,7 @@ final class TwitterTimelineAndYouTubeTests: XCTestCase {
         let linkURL = attr.attribute(.commentLink, at: ghRange.location, effectiveRange: nil) as? URL
         XCTAssertEqual(linkURL?.absoluteString, "https://github.com/wangzan101/mika")
         let linkColor = attr.attribute(.foregroundColor, at: ghRange.location, effectiveRange: nil) as? UIColor
-        XCTAssertEqual(linkColor, XTimelinePalette.xBlue)
+        XCTAssertEqual(linkColor, Theme.noteLink)
     }
 
     // MARK: - CoreMediaRepository Nested Timeline & YouTube Avatar URL Resolution
@@ -324,7 +324,8 @@ final class TwitterTimelineAndYouTubeTests: XCTestCase {
               "author":"小互","authorId":"xiaohu","aspect":"16:9",
               "extra":{
                 "authorHandle":"@xiaohu","authorVerified":"blue","pubTime":"1 小时前",
-                "fullText":"推荐你们看看这个\\n\\nOpenAI 公开 ChatGPT Intelligent UI 技术方案：\\n\\n不让模型写 HTML，改用 Markdown + JSX",
+                "fullText":"Worth a read from @OpenAI\\n\\nHow ChatGPT Intelligent UI works: the model writes Markdown + JSX instead of raw HTML. #AI",
+                "translation":{"text":"推荐你们看看 @OpenAI 的这篇文章\\n\\nChatGPT Intelligent UI 的做法：不让模型写 HTML，改用 Markdown + JSX。 #AI","provider":"Grok","sourceLang":"en"},
                 "linkCard":{"url":"https://xiaohu.ai/p/intelligent-ui","domain":"xiaohu.ai","title":"ChatGPT Intelligent UI 怎么造：编译器、运行时、渲染器...","thumbUrl":"\(linkThumbURL.absoluteString)"},
                 "likeCount":97,"commentCount":6,"repostCount":19,"viewCount":10000
               }
@@ -355,6 +356,7 @@ final class TwitterTimelineAndYouTubeTests: XCTestCase {
               "authorHandle":"@wangzan101","authorVerified":"blue","pubTime":"38 分钟前",
               "fullText":"Mika 最新版本已经支持 ChatGPT 的 SkyDive 了，和在电脑上完全一致的体验，but for phone。\\n\\n欢迎下载体验，目前手机端最强，没有之一。\\n\\nMika: github.com/wangzan101/mika",
               "playable":true,"posterAspect":1.55,
+              "translation":{"text":"Mika's latest version supports SkyDive for ChatGPT, the same experience as on a computer.\\n\\nTry it now, the best one on a phone today.","provider":"Grok","sourceLang":"zh"},
               "likeCount":97,"commentCount":7,"repostCount":19,"viewCount":10420,"collectCount":14,
               "quoted":{
                 "id":"quoted-555","authorId":"wangzan101","authorName":"王赞","authorHandle":"@wangzan101",
@@ -424,7 +426,18 @@ final class TwitterTimelineAndYouTubeTests: XCTestCase {
             window.rootViewController = nil
         }
 
-        // 2. Dark Mode Tweet Detail (focal rich tweet with media + quote + stats)
+        func renderDetail(_ page: UIViewController, _ style: UIUserInterfaceStyle, _ filename: String) async throws {
+            let window = makeSceneWindow(root: UINavigationController(rootViewController: page), style: style)
+            try await Task.sleepCompat(milliseconds: 600)
+            window.layoutIfNeeded()
+            let image = renderView(window)
+            XCTAssertGreaterThan(image.size.width, 0)
+            if let outDir { try image.pngData()?.write(to: outDir.appendingPathComponent(filename)) }
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        // 2. Tweet Detail (focal rich tweet with media + translation + quote + stats)
         ModeRegistry.shared.update(plugins: Self.plugins) { URL(string: "http://127.0.0.1:43210" + $0) }
         var focal = makeRichTweetCard()
         focal = MediaCard(
@@ -436,21 +449,11 @@ final class TwitterTimelineAndYouTubeTests: XCTestCase {
             artworkMood: focal.artworkMood, artworkMonogram: focal.artworkMonogram,
             coverURL: videoThumbURL, extra: focal.extra
         )
-        let detailVC = TweetDetailViewController(card: focal, detail: nil, store: store, router: router)
-        let nav = UINavigationController(rootViewController: detailVC)
-        let darkWindow = makeSceneWindow(root: nav, style: .dark)
-        try await Task.sleepCompat(milliseconds: 600)
-        darkWindow.layoutIfNeeded()
-
-        let detailImage = renderView(darkWindow)
-        XCTAssertGreaterThan(detailImage.size.width, 0)
-        if let outDir {
-            try detailImage.pngData()?.write(to: outDir.appendingPathComponent("x_tweet_detail_dark.png"))
+        for (style, name) in [(UIUserInterfaceStyle.light, "x_tweet_detail_light.png"), (.dark, "x_tweet_detail_dark.png")] {
+            try await renderDetail(TweetDetailViewController(card: focal, detail: nil, store: store, router: router), style, name)
         }
-        darkWindow.isHidden = true
-        darkWindow.rootViewController = nil
 
-        // 3. Dark Mode Text-Only Tweet + Threaded Replies (direct visual proof of dark-mode reply readability & zero header overlap)
+        // 3. Text-Only Tweet + Threaded Replies
         let textOnlyCard = MediaCard(
             id: "tw-hang-9", source: .twitter, title: "Day 8 of shipping until Christmas", subtitle: "",
             author: "Hang Huang", authorId: "hanghuang_", aspect: .landscape, badge: "", categoryTag: "",
@@ -477,18 +480,9 @@ final class TwitterTimelineAndYouTubeTests: XCTestCase {
             resumeEpisodeIndex: 0, resumePositionSec: 0, collected: false, followed: true,
             related: [], comments: []
         )
-        let repliesVC = TweetDetailViewController(card: textOnlyCard, detail: textOnlyDetail, store: store, router: router)
-        let repliesNav = UINavigationController(rootViewController: repliesVC)
-        let repliesWindow = makeSceneWindow(root: repliesNav, style: .dark)
-        try await Task.sleepCompat(milliseconds: 600)
-        repliesWindow.layoutIfNeeded()
-        let repliesImage = renderView(repliesWindow)
-        XCTAssertGreaterThan(repliesImage.size.width, 0)
-        if let outDir {
-            try repliesImage.pngData()?.write(to: outDir.appendingPathComponent("x_tweet_replies_dark.png"))
+        for (style, name) in [(UIUserInterfaceStyle.light, "x_tweet_replies_light.png"), (.dark, "x_tweet_replies_dark.png")] {
+            try await renderDetail(TweetDetailViewController(card: textOnlyCard, detail: textOnlyDetail, store: store, router: router), style, name)
         }
-        repliesWindow.isHidden = true
-        repliesWindow.rootViewController = nil
     }
 
     private static func makeSampleImagePNG(size: CGSize, top: UIColor, bottom: UIColor, accent: UIColor) -> Data {

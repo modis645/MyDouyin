@@ -53,6 +53,12 @@ enum Theme {
         dark: UIColor(white: 1.0, alpha: 0.68)
     )
 
+    /// A link, `@mention` or `#hashtag` in text on `notePage`: 5:1 on white, 8:1 on black.
+    static let noteLink = dynamic(
+        light: UIColor(hex: 0x1271C4),
+        dark: UIColor(hex: 0x4DA3FF)
+    )
+
     static let surface = dynamic(
         light: UIColor(hex: 0xFFFFFF),
         dark: UIColor(hex: 0x15161C)
