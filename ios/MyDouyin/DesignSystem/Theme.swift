@@ -35,6 +35,24 @@ enum Theme {
         dark: UIColor(hex: 0x7AA7E8)
     )
 
+    /// Charcoal body ink on `notePage`: crisp without the harsh cold black of `textPrimary`.
+    static let noteInk = dynamic(
+        light: UIColor(hex: 0x262626),
+        dark: UIColor(white: 1.0, alpha: 0.92)
+    )
+
+    /// Soft gray for comment authors and timestamps on `notePage` so the comment text leads.
+    static let noteAuthor = dynamic(
+        light: UIColor(hex: 0x999999),
+        dark: UIColor(white: 1.0, alpha: 0.48)
+    )
+
+    /// Clear medium gray for `回复` and `展开 N 条回复` on `notePage`.
+    static let noteActionInk = dynamic(
+        light: UIColor(hex: 0x555555),
+        dark: UIColor(white: 1.0, alpha: 0.68)
+    )
+
     static let surface = dynamic(
         light: UIColor(hex: 0xFFFFFF),
         dark: UIColor(hex: 0x15161C)

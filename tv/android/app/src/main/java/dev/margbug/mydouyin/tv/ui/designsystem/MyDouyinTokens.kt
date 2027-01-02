@@ -263,10 +263,16 @@ fun MyDouyinColorTokens.onNotePage(): MyDouyinColorTokens =
 /** An open photo note: white page, bars and comments, as the site's own app has them; black in dark. */
 fun MyDouyinColorTokens.onOpenNote(): MyDouyinColorTokens =
     if (isDark) copy(headerFrosted = canvas, surfacePopover = canvas, well = Color(0xFF1C1C1E))
-    else copy(canvas = surface, headerFrosted = surface, well = Color(0xFFF4F4F4), textPrimary = Color(0xFF1A1A1A))
+    else copy(canvas = surface, headerFrosted = surface, well = Color(0xFFF4F4F4), textPrimary = Color(0xFF262626))
 
 /** A `#topic` in a note: navy, over 10:1 on white. */
 val MyDouyinColorTokens.noteTopic: Color get() = if (isDark) Color(0xFF7AA7E8) else Color(0xFF13386C)
+
+/** Soft gray for comment authors and timestamps on an open note so the comment text leads. */
+val MyDouyinColorTokens.noteAuthor: Color get() = if (isDark) Color(0x7AFFFFFF) else Color(0xFF999999)
+
+/** Clear medium gray for 回复 and 展开 N 条回复 on an open note. */
+val MyDouyinColorTokens.noteActionInk: Color get() = if (isDark) Color(0xADFFFFFF) else Color(0xFF555555)
 
 val LocalMyDouyinColors = staticCompositionLocalOf { BlackHoleDarkTokens }
 val LocalOnAccent = staticCompositionLocalOf { Color.White }

@@ -247,7 +247,7 @@ private val NoteTopic = Regex("""(?<![A-Za-z0-9_&])#([^\s#\[\]，。！？、,.!
 @Composable
 private fun NoteText(title: String, lines: List<String>, topics: List<String>, onTopic: (String) -> Unit) {
     val tokens = MyDouyinColors.current
-    val style = PhoneTypography.body.copy(fontSize = 15.5.sp, lineHeight = 25.sp, color = tokens.textPrimary)
+    val style = PhoneTypography.body.copy(fontSize = 15.sp, lineHeight = 24.sp, color = tokens.textPrimary)
     val link = TextLinkStyles(SpanStyle(color = tokens.noteTopic))
     fun linked(line: String) = buildAnnotatedString {
         append(line)
@@ -257,7 +257,7 @@ private fun NoteText(title: String, lines: List<String>, topics: List<String>, o
     }
     SelectionContainer(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (title.isNotBlank()) PhoneText(title, Modifier.padding(bottom = 2.dp), style = PhoneTypography.sectionTitle.copy(fontSize = 18.sp, lineHeight = 25.sp))
+            if (title.isNotBlank()) PhoneText(title, Modifier.padding(bottom = 2.dp), style = PhoneTypography.sectionTitle.copy(fontSize = 17.sp, lineHeight = 24.sp))
             lines.filter { it.isNotBlank() }.forEach { BasicText(linked(it), style = style) }
             if (topics.isNotEmpty()) BasicText(linked(topics.joinToString(" ") { "#${it.removePrefix("#")}" }), style = style)
         }

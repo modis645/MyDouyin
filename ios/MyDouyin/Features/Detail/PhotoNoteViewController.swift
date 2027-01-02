@@ -288,7 +288,7 @@ final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding
         textStack.isLayoutMarginsRelativeArrangement = true
         textStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 14, leading: 16, bottom: 0, trailing: 16)
 
-        titleLabel.textColor = Theme.textPrimary
+        titleLabel.textColor = Theme.noteInk
         titleLabel.numberOfLines = 0
         titleLabel.accessibilityIdentifier = "note.title"
 
@@ -337,8 +337,8 @@ final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding
         textStack.addArrangedSubview(separator)
         textStack.setCustomSpacing(14, after: separator)
 
-        commentsHeader.font = .systemFont(ofSize: 14, weight: .regular)
-        commentsHeader.textColor = Theme.textSecondary
+        commentsHeader.font = .systemFont(ofSize: 13.5, weight: .medium)
+        commentsHeader.textColor = Theme.noteInk
         commentsHeader.accessibilityIdentifier = "note.comments.header"
         textStack.addArrangedSubview(commentsHeader)
 
@@ -403,7 +403,7 @@ final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding
 
         let text = noteText
         let title = noteTitle(postTitle, body: text)
-        titleLabel.font = .systemFont(ofSize: 18 * textScale, weight: .semibold)
+        titleLabel.font = .systemFont(ofSize: 17 * textScale, weight: .semibold)
         let titleStyle = NSMutableParagraphStyle()
         titleStyle.lineSpacing = 4
         titleLabel.attributedText = title.map { NSAttributedString(string: $0, attributes: [.paragraphStyle: titleStyle]) }
@@ -431,10 +431,10 @@ final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding
         let rich = CommentRichText.make(
             text: text,
             segments: noteSegments(text, emotes: emoteTable),
-            font: .systemFont(ofSize: 15.5 * textScale, weight: .regular),
-            color: Theme.textPrimary,
+            font: .systemFont(ofSize: 15 * textScale, weight: .regular),
+            color: Theme.noteInk,
             linkColor: link,
-            lineSpacing: 6.5,
+            lineSpacing: 6,
             paragraphSpacing: 6,
             onEmotesLoaded: { [weak self] in
                 guard let self else { return }
@@ -761,7 +761,7 @@ final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding
         var content = CommentContent(item)
         content.segments = withEmotes(item.text, item.segments)
         let ink = Theme.accentOnFillInk(for: card.source)
-        let row = CommentRowView(content: content, accent: accent, accentInk: ink, canReply: true, textScale: textScale)
+        let row = CommentRowView(content: content, accent: accent, accentInk: ink, avatarSize: 32, canReply: true, textScale: textScale, noteStyle: true)
         row.accessibilityIdentifier = "note.comment.\(item.id)"
         let target = ReplyTarget(parentId: item.id, replyId: nil, name: item.author)
         row.onReply = { [weak self] in self?.beginCompose(target) }
@@ -776,7 +776,7 @@ final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding
             let reply = ordered.reply
             var replyContent = CommentContent(reply)
             replyContent.segments = withEmotes(reply.text, reply.segments)
-            let replyRow = CommentRowView(content: replyContent, accent: accent, accentInk: ink, avatarSize: 22, canReply: true, compact: true, textScale: textScale, indent: CGFloat(min(ordered.depth, 4)) * 12)
+            let replyRow = CommentRowView(content: replyContent, accent: accent, accentInk: ink, avatarSize: 20, canReply: true, compact: true, textScale: textScale, indent: CGFloat(min(ordered.depth, 4)) * 12, noteStyle: true)
             let replyTarget = ReplyTarget(parentId: item.id, replyId: reply.id, name: reply.author)
             replyRow.onReply = { [weak self] in self?.beginCompose(replyTarget) }
             replyRow.onTap = { [weak self] in self?.beginCompose(replyTarget) }
@@ -794,11 +794,11 @@ final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding
             let remaining = max(0, item.replyCount - item.replies.count)
             var config = UIButton.Configuration.plain()
             config.contentInsets = NSDirectionalEdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0)
-            config.baseForegroundColor = Theme.textSecondary
+            config.baseForegroundColor = Theme.noteActionInk
             config.showsActivityIndicator = loading
             config.attributedTitle = AttributedString(
                 loading ? "加载中…" : (comments.replyCursor[item.id] == nil && remaining > 0 ? "展开 \(remaining) 条回复" : "展开更多回复"),
-                attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 13, weight: .medium)])
+                attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 12.5, weight: .medium)])
             )
             let expand = UIButton(configuration: config)
             expand.contentHorizontalAlignment = .leading
@@ -811,7 +811,7 @@ final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding
             controls.alignment = .center
             controls.spacing = 8
             NSLayoutConstraint.activate([
-                dash.widthAnchor.constraint(equalToConstant: 20),
+                dash.widthAnchor.constraint(equalToConstant: 18),
                 dash.heightAnchor.constraint(equalToConstant: 0.5),
             ])
             row.footerStack.addArrangedSubview(controls)

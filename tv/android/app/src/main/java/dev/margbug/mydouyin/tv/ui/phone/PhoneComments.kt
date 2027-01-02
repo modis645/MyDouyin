@@ -122,6 +122,8 @@ import dev.margbug.mydouyin.tv.ui.designsystem.PhoneIcon
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneIcons
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneText
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneTypography
+import dev.margbug.mydouyin.tv.ui.designsystem.noteActionInk
+import dev.margbug.mydouyin.tv.ui.designsystem.noteAuthor
 import dev.margbug.mydouyin.tv.ui.designsystem.rememberPhoneHaptics
 import dev.margbug.mydouyin.tv.ui.theme.LocalAccent
 import java.util.Calendar
@@ -448,11 +450,13 @@ private fun CommentsPanel(
                         Box(Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) { NoCommentsYet(thread, verify, controller::retry) }
                     }
                     itemsIndexed(rows, key = { _, row -> row.key }) { _, row ->
+                        val noteStyle = lead != null
                         when (row) {
                             is CommentRow.Root -> RootCommentRow(
                                 comment = row.comment,
                                 translation = controller.translations[row.key],
                                 canReply = controller.showsCompose,
+                                noteStyle = noteStyle,
                                 imageUrl = imageUrl,
                                 onReply = { controller.setReply(ReplyTarget(row.comment, null, row.comment.author)) },
                                 onLike = controller.likeAction { controller.toggleLike(row.comment.id) },
@@ -467,6 +471,7 @@ private fun CommentsPanel(
                                     depth = row.depth,
                                     translation = controller.translations[row.key],
                                     canReply = controller.showsCompose,
+                                    noteStyle = noteStyle,
                                     imageUrl = imageUrl,
                                     onReply = { parent?.let { controller.setReply(ReplyTarget(it, row.reply.id.ifEmpty { null }, row.reply.author)) } },
                                     onLike = controller.likeAction { controller.toggleReplyLike(row.parentId, row.reply.id) },
@@ -477,6 +482,7 @@ private fun CommentsPanel(
                             }
                             is CommentRow.Controls -> ReplyControlsRow(
                                 row = row,
+                                noteStyle = noteStyle,
                                 onExpand = { controller.expandReplies(row.parentId) },
                                 onCollapse = { collapse(row.parentId) },
                                 onVerify = row.verify?.let { challenge ->
@@ -904,6 +910,7 @@ private fun RootCommentRow(
     comment: Comment,
     translation: CommentTranslation?,
     canReply: Boolean,
+    noteStyle: Boolean = false,
     imageUrl: (String) -> String,
     onReply: () -> Unit,
     onLike: (() -> Unit)?,
@@ -912,25 +919,31 @@ private fun RootCommentRow(
     onMenu: (Offset) -> Unit,
 ) {
     val tokens = MyDouyinColors.current
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp)) {
-        AvatarBadgeView(comment.author, url = imageUrl(comment.avatar), size = 36.dp)
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (noteStyle) 16.dp else 14.dp, bottom = if (noteStyle) 8.dp else 6.dp)) {
+        AvatarBadgeView(comment.author, url = imageUrl(comment.avatar), size = if (noteStyle) 32.dp else 36.dp)
         Column(Modifier.padding(start = 10.dp).weight(1f).commentGestures(onTap = { if (canReply) onReply() }, onMenu = onMenu)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PhoneText(comment.author, Modifier.weight(1f, fill = false), style = PhoneTypography.meta.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = tokens.textSecondary, maxLines = 1)
+                PhoneText(
+                    comment.author,
+                    Modifier.weight(1f, fill = false),
+                    style = PhoneTypography.meta.copy(fontSize = 13.sp, fontWeight = if (noteStyle) FontWeight.Normal else FontWeight.Medium),
+                    color = if (noteStyle) tokens.noteAuthor else tokens.textSecondary,
+                    maxLines = 1,
+                )
                 CommentBadge(comment)
             }
             if (comment.text.isNotEmpty() || comment.segments.isNotEmpty()) {
                 val translated = translation.shownText()
                 CommentRichText(
                     translated ?: comment.text, if (translated == null) comment.segments else emptyList(),
-                    style = PhoneTypography.body.copy(fontSize = 15.sp, lineHeight = 23.sp),
+                    style = PhoneTypography.body.copy(fontSize = if (noteStyle) 14.sp else 15.sp, lineHeight = if (noteStyle) 21.sp else 23.sp),
                     color = tokens.textPrimary,
                     imageUrl = imageUrl,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
             if (comment.images.isNotEmpty()) CommentPictures(comment.images, imageUrl, Modifier.padding(top = 8.dp)) { onImage(comment.images, it) }
-            MetaRow(listOf(douyinCommentTime(comment.timeText), comment.location), canReply, Modifier.padding(top = 6.dp)) {
+            MetaRow(listOf(douyinCommentTime(comment.timeText), comment.location), canReply, Modifier.padding(top = 6.dp), noteStyle = noteStyle) {
                 if (comment.translatable) TranslateLabel(translation, onTranslate)
                 HeartCount(comment.liked, comment.likeCount, 16.dp, onLike)
             }
@@ -944,6 +957,7 @@ private fun ReplyCommentRow(
     depth: Int = 0,
     translation: CommentTranslation?,
     canReply: Boolean,
+    noteStyle: Boolean = false,
     imageUrl: (String) -> String,
     onReply: () -> Unit,
     onLike: (() -> Unit)?,
@@ -952,24 +966,25 @@ private fun ReplyCommentRow(
     onMenu: (Offset) -> Unit,
 ) {
     val tokens = MyDouyinColors.current
-    val indent = 62.dp + 14.dp * depth.coerceIn(0, 4)
+    val indent = (if (noteStyle) 58.dp else 62.dp) + 14.dp * depth.coerceIn(0, 4)
     Row(Modifier.fillMaxWidth().padding(start = indent, end = 16.dp, top = 6.dp, bottom = 4.dp)) {
-        AvatarBadgeView(reply.author, url = imageUrl(reply.avatar), size = 22.dp)
+        AvatarBadgeView(reply.author, url = imageUrl(reply.avatar), size = if (noteStyle) 20.dp else 22.dp)
         Column(Modifier.padding(start = 8.dp).weight(1f).commentGestures(onTap = { if (canReply) onReply() }, onMenu = onMenu)) {
-            val nameStyle = PhoneTypography.meta.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+            val nameStyle = PhoneTypography.meta.copy(fontSize = 12.5.sp, fontWeight = if (noteStyle) FontWeight.Normal else FontWeight.Medium)
+            val nameColor = if (noteStyle) tokens.noteAuthor else tokens.textSecondary
             Row(verticalAlignment = Alignment.CenterVertically) {
-                PhoneText(reply.author, Modifier.weight(1f, fill = false), style = nameStyle, color = tokens.textSecondary, maxLines = 1)
+                PhoneText(reply.author, Modifier.weight(1f, fill = false), style = nameStyle, color = nameColor, maxLines = 1)
                 if (reply.isAuthor) Box(Modifier.padding(start = 5.dp)) { AuthorBadge() }
                 if (reply.replyTo.isNotEmpty()) {
                     PhoneText(" ▶ ", style = nameStyle.copy(fontSize = 8.sp), color = tokens.textTertiary, maxLines = 1)
-                    PhoneText(reply.replyTo, Modifier.weight(1f, fill = false), style = nameStyle, color = tokens.textSecondary, maxLines = 1)
+                    PhoneText(reply.replyTo, Modifier.weight(1f, fill = false), style = nameStyle, color = nameColor, maxLines = 1)
                 }
             }
             if (reply.text.isNotEmpty() || reply.segments.isNotEmpty()) {
                 val translated = translation.shownText()
                 CommentRichText(
                     translated ?: reply.text, if (translated == null) reply.segments else emptyList(),
-                    style = PhoneTypography.body.copy(fontSize = 14.5.sp, lineHeight = 22.sp),
+                    style = PhoneTypography.body.copy(fontSize = if (noteStyle) 13.5.sp else 14.5.sp, lineHeight = if (noteStyle) 20.sp else 22.sp),
                     color = tokens.textPrimary,
                     imageUrl = imageUrl,
                     modifier = Modifier.padding(top = 2.dp),
@@ -982,7 +997,7 @@ private fun ReplyCommentRow(
                     }
                 }
             }
-            MetaRow(listOf(douyinCommentTime(reply.timeText), reply.location), canReply, Modifier.padding(top = 4.dp)) {
+            MetaRow(listOf(douyinCommentTime(reply.timeText), reply.location), canReply, Modifier.padding(top = 4.dp), noteStyle = noteStyle) {
                 if (reply.translatable) TranslateLabel(translation, onTranslate)
                 HeartCount(reply.liked, reply.likeCount, 14.5.dp, onLike)
             }
@@ -1010,18 +1025,18 @@ private fun TranslateLabel(translation: CommentTranslation?, onClick: () -> Unit
 }
 
 @Composable
-private fun MetaRow(parts: List<String>, canReply: Boolean, modifier: Modifier = Modifier, trailing: @Composable () -> Unit) {
+private fun MetaRow(parts: List<String>, canReply: Boolean, modifier: Modifier = Modifier, noteStyle: Boolean = false, trailing: @Composable () -> Unit) {
     val tokens = MyDouyinColors.current
     Row(modifier.fillMaxWidth().heightIn(min = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-        val meta = parts.filter { it.isNotBlank() }.joinToString(" · ")
-        if (meta.isNotEmpty()) PhoneText(meta, style = PhoneTypography.meta.copy(fontSize = 12.sp), color = tokens.textTertiary, maxLines = 1)
+        val meta = parts.filter { it.isNotBlank() }.joinToString(if (noteStyle) " " else " · ")
+        if (meta.isNotEmpty()) PhoneText(meta, style = PhoneTypography.meta.copy(fontSize = 12.sp), color = if (noteStyle) tokens.noteAuthor else tokens.textTertiary, maxLines = 1)
         // A label, not a button: the whole comment already replies on tap, and a small clickable here gets
         // its touch area grown to 48dp, over the comment's last line, swallowing long presses there.
         if (canReply) PhoneText(
             "回复",
             Modifier.padding(start = if (meta.isNotEmpty()) 12.dp else 0.dp, end = 6.dp, top = 2.dp, bottom = 2.dp),
             style = PhoneTypography.meta.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-            color = tokens.textSecondary,
+            color = if (noteStyle) tokens.noteActionInk else tokens.textSecondary,
         )
         Spacer(Modifier.weight(1f))
         trailing()
@@ -1031,14 +1046,16 @@ private fun MetaRow(parts: List<String>, canReply: Boolean, modifier: Modifier =
 @Composable
 private fun ReplyControlsRow(
     row: CommentRow.Controls,
+    noteStyle: Boolean = false,
     onExpand: () -> Unit,
     onCollapse: () -> Unit,
     onVerify: (() -> Unit)? = null,
 ) {
     val tokens = MyDouyinColors.current
     val accent = LocalAccent.current
+    val actionInk = if (noteStyle) tokens.noteActionInk else tokens.textSecondary
     Row(
-        Modifier.fillMaxWidth().padding(start = 62.dp, end = 16.dp, top = 2.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().padding(start = if (noteStyle) 58.dp else 62.dp, end = 16.dp, top = 2.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1058,23 +1075,22 @@ private fun ReplyControlsRow(
         } else {
             row.expandLabel?.let { label ->
                 val loading = label.startsWith("加载")
-                ChevronLabel(label, !loading, up = false, style, Modifier.clickable(enabled = !loading, role = Role.Button, onClick = onExpand).padding(vertical = 2.dp))
+                ChevronLabel(label, !loading, up = false, style, actionInk, Modifier.clickable(enabled = !loading, role = Role.Button, onClick = onExpand).padding(vertical = 2.dp))
             }
         }
         if (row.canCollapse) ChevronLabel(
-            "收起", true, up = true, style,
+            "收起", true, up = true, style, actionInk,
             Modifier.padding(start = if (row.expandLabel != null || onVerify != null) 8.dp else 0.dp).clickable(role = Role.Button, onClick = onCollapse).padding(vertical = 2.dp),
         )
     }
 }
 
 @Composable
-private fun ChevronLabel(label: String, chevron: Boolean, up: Boolean, style: androidx.compose.ui.text.TextStyle, modifier: Modifier) {
-    val tokens = MyDouyinColors.current
+private fun ChevronLabel(label: String, chevron: Boolean, up: Boolean, style: androidx.compose.ui.text.TextStyle, color: Color, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        PhoneText(label, style = style, color = tokens.textSecondary)
+        PhoneText(label, style = style, color = color)
         if (chevron) {
-            PhoneIcon(PhoneIcons.ChevronDown, null, Modifier.size(11.dp).graphicsLayer { rotationZ = if (up) 180f else 0f }, tint = tokens.textSecondary)
+            PhoneIcon(PhoneIcons.ChevronDown, null, Modifier.size(11.dp).graphicsLayer { rotationZ = if (up) 180f else 0f }, tint = color)
         }
     }
 }

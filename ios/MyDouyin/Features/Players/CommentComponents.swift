@@ -413,9 +413,12 @@ final class CommentRowView: UIView, UIGestureRecognizerDelegate {
 
     /// Extra leading inset for a nested reply, in points.
     private let indent: CGFloat
+    /// Refined note-page typography: 14pt charcoal body, soft regular author name, roomier group rhythm.
+    private let noteStyle: Bool
 
-    init(content: CommentContent, accent: UIColor, accentInk: UIColor, avatarSize: CGFloat = 36, canReply: Bool, compact: Bool = false, textScale: CGFloat = 1, indent: CGFloat = 0) {
+    init(content: CommentContent, accent: UIColor, accentInk: UIColor, avatarSize: CGFloat = 36, canReply: Bool, compact: Bool = false, textScale: CGFloat = 1, indent: CGFloat = 0, noteStyle: Bool = false) {
         self.indent = indent
+        self.noteStyle = noteStyle
         self.content = content
         self.accent = accent
         self.accentInk = accentInk
@@ -521,19 +524,21 @@ final class CommentRowView: UIView, UIGestureRecognizerDelegate {
         column.setCustomSpacing(compact ? 6 : 10, after: metaActionRow)
 
         footerStack.axis = .vertical
-        footerStack.spacing = 10
+        footerStack.spacing = noteStyle ? 8 : 10
         column.addArrangedSubview(footerStack)
 
+        let topPad: CGFloat = compact ? 0 : (noteStyle ? 16 : 12)
+        let bottomPad: CGFloat = compact ? 0 : (noteStyle ? -14 : -12)
         NSLayoutConstraint.activate([
-            avatar.topAnchor.constraint(equalTo: topAnchor, constant: compact ? 1 : 14),
+            avatar.topAnchor.constraint(equalTo: topAnchor, constant: compact ? 1 : topPad + 2),
             avatar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: indent),
             avatar.widthAnchor.constraint(equalToConstant: avatarSize),
             avatar.heightAnchor.constraint(equalToConstant: avatarSize),
 
-            column.topAnchor.constraint(equalTo: topAnchor, constant: compact ? 0 : 12),
+            column.topAnchor.constraint(equalTo: topAnchor, constant: topPad),
             column.leadingAnchor.constraint(equalTo: avatar.trailingAnchor, constant: compact ? 8 : 10),
             column.trailingAnchor.constraint(equalTo: trailingAnchor),
-            column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: compact ? 0 : -12),
+            column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: bottomPad),
         ])
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
@@ -546,14 +551,15 @@ final class CommentRowView: UIView, UIGestureRecognizerDelegate {
     private func renderBody() {
         // Keep dynamic UIColors directly in NSAttributedString (never freeze light-mode
         // resolvedColor during init before entering a dark-mode UIWindow).
+        let bodySize: CGFloat = noteStyle ? (compact ? 13.5 : 14) : (compact ? 14.5 : 15)
         bodyLabel.attributedText = CommentRichText.make(
             text: translation?.shownText ?? content.text,
             segments: translation?.shownText == nil ? content.segments : [],
             replyTo: "",
-            font: .systemFont(ofSize: (compact ? 14.5 : 15) * textScale, weight: .regular),
-            color: Theme.textPrimary,
+            font: .systemFont(ofSize: bodySize * textScale, weight: .regular),
+            color: noteStyle ? Theme.noteInk : Theme.textPrimary,
             linkColor: Self.commentLinkBlue,
-            lineSpacing: 5,
+            lineSpacing: noteStyle ? 4.5 : 5,
             onEmotesLoaded: { [weak self] in
                 guard let self else { return }
                 self.renderBody()
@@ -565,11 +571,13 @@ final class CommentRowView: UIView, UIGestureRecognizerDelegate {
 
     private func refreshCompactHeader() {
         guard compact, let nameLabel = compactHeaderLabel else { return }
+        let nameWeight: UIFont.Weight = noteStyle ? .regular : .medium
+        let nameInk = noteStyle ? Theme.noteAuthor : Theme.textSecondary
         let nameAttr = NSMutableAttributedString(
             string: content.author,
             attributes: [
-                .font: UIFont.systemFont(ofSize: 12.5 * textScale, weight: .medium),
-                .foregroundColor: Theme.textSecondary,
+                .font: UIFont.systemFont(ofSize: 12.5 * textScale, weight: nameWeight),
+                .foregroundColor: nameInk,
             ]
         )
         let answered = NSMutableAttributedString()
@@ -582,7 +590,7 @@ final class CommentRowView: UIView, UIGestureRecognizerDelegate {
                 let attach = NSTextAttachment()
                 attach.image = tri
                 attach.bounds = CGRect(x: 0, y: 0.5, width: 7, height: 7.5)
-                let gap = NSAttributedString(string: "  ", attributes: [.font: UIFont.systemFont(ofSize: 12.5 * textScale, weight: .medium)])
+                let gap = NSAttributedString(string: "  ", attributes: [.font: UIFont.systemFont(ofSize: 12.5 * textScale, weight: nameWeight)])
                 if compactReplyToLabel == nil { answered.append(gap) }
                 answered.append(NSAttributedString(attachment: attach))
                 answered.append(gap)
@@ -592,8 +600,8 @@ final class CommentRowView: UIView, UIGestureRecognizerDelegate {
             answered.append(NSAttributedString(
                 string: content.replyTo,
                 attributes: [
-                    .font: UIFont.systemFont(ofSize: 12.5 * textScale, weight: .medium),
-                    .foregroundColor: Theme.textSecondary,
+                    .font: UIFont.systemFont(ofSize: 12.5 * textScale, weight: nameWeight),
+                    .foregroundColor: nameInk,
                 ]
             ))
         }
@@ -634,9 +642,9 @@ final class CommentRowView: UIView, UIGestureRecognizerDelegate {
 
         let name = UILabel()
         name.text = content.author
-        name.font = .systemFont(ofSize: 13 * textScale, weight: .medium)
+        name.font = .systemFont(ofSize: 13 * textScale, weight: noteStyle ? .regular : .medium)
         name.numberOfLines = textScale > 1 ? 0 : 1
-        name.textColor = Theme.textSecondary
+        name.textColor = noteStyle ? Theme.noteAuthor : Theme.textSecondary
         name.lineBreakMode = .byTruncatingTail
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         authorRow.addArrangedSubview(name)
@@ -660,16 +668,16 @@ final class CommentRowView: UIView, UIGestureRecognizerDelegate {
 
         let metaLabel = UILabel()
         let timeStr = MediaFormat.douyinCommentTime(content.timeText)
-        let metaText = [timeStr, content.location].filter { !$0.isEmpty }.joined(separator: " · ")
+        let metaText = [timeStr, content.location].filter { !$0.isEmpty }.joined(separator: noteStyle ? " " : " · ")
         metaLabel.text = metaText
         metaLabel.font = .systemFont(ofSize: 12, weight: .regular)
-        metaLabel.textColor = Theme.textTertiary
+        metaLabel.textColor = noteStyle ? Theme.noteAuthor : Theme.textTertiary
         metaLabel.translatesAutoresizingMaskIntoConstraints = false
 
         let replyButton = CommentTextActionButton(type: .custom)
         replyButton.setTitle("回复", for: .normal)
         replyButton.titleLabel?.font = .systemFont(ofSize: 12, weight: .medium)
-        replyButton.setTitleColor(Theme.textSecondary, for: .normal)
+        replyButton.setTitleColor(noteStyle ? Theme.noteActionInk : Theme.textSecondary, for: .normal)
         replyButton.contentEdgeInsets = UIEdgeInsets(top: 2, left: 6, bottom: 2, right: 6)
         replyButton.isHidden = !canReply
         replyButton.accessibilityLabel = "回复 \(content.author)"
