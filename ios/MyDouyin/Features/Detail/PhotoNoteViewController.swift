@@ -1,12 +1,12 @@
 import UIKit
 
 /// A community's photo note (小红书, and any plugin whose cards are `contentKind` gallery) as the
-/// site's own app shows it: author and follow in the bar, the pictures edge to edge, the text with
-/// its topics, the comments right under it, and a bar to comment, like and collect.
+/// site's own app shows it: back, author, follow and share as four glass buttons afloat, the pictures
+/// edge to edge, the text with its topics, the comments right under it, and a bar to comment, like and collect.
 @MainActor
 final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding {
 
-    /// The page draws its own flat bar: the system one wraps custom items in glass pills.
+    /// The page floats its own buttons: the system bar merges neighbours into one glass pill.
     var prefersHiddenNavigationBar: Bool { true }
 
     private struct ReplyTarget {
@@ -71,7 +71,12 @@ final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding
     private let commentsStack = UIStackView()
     private let commentsFooter = UIButton(type: .system)
 
-    private let topBar = UIView()
+    private let topBar = NoteTopBar()
+    private lazy var authorGlass = NoteGlassView(authorControl)
+    /// Tinted a little, so that its red reads over any picture.
+    private lazy var followGlass = NoteGlassView(
+        followButton, tint: Theme.dynamic(light: UIColor(white: 1, alpha: 0.25), dark: UIColor(white: 0, alpha: 0.4))
+    )
     private let backButton = UIButton(type: .system)
     private let authorControl = NoteAuthorControl()
     private let followButton = UIButton(type: .system)
@@ -112,8 +117,8 @@ final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding
         super.viewDidLoad()
         view.backgroundColor = Theme.notePage
         textScale = store.settings.textScale(for: card.source)
-        buildTopBar()
         buildContent()
+        buildTopBar()
         buildBottomBar()
         buildComposer()
         renderNote()
@@ -197,42 +202,26 @@ final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding
         shareButton.accessibilityLabel = "分享"
         shareButton.addAction(UIAction { [weak self] _ in self?.share() }, for: .touchUpInside)
 
-        topBar.backgroundColor = Theme.notePage
+        let gap = UIView()
+        gap.isUserInteractionEnabled = false
+        for item in [NoteGlassView(backButton), authorGlass, gap, followGlass, NoteGlassView(shareButton)] {
+            topBar.addArrangedSubview(item)
+        }
+        topBar.spacing = 8
         topBar.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(topBar)
-        let hairline = UIView()
-        hairline.backgroundColor = Theme.hairline
-        hairline.translatesAutoresizingMaskIntoConstraints = false
-        topBar.addSubview(hairline)
-
-        let row = UIStackView(arrangedSubviews: [backButton, authorControl, UIView(), followButton, shareButton])
-        row.alignment = .center
-        row.setCustomSpacing(12, after: authorControl)
-        row.setCustomSpacing(4, after: followButton)
-        row.translatesAutoresizingMaskIntoConstraints = false
-        topBar.addSubview(row)
         authorControl.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         followButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         followButton.setContentHuggingPriority(.required, for: .horizontal)
 
         NSLayoutConstraint.activate([
-            topBar.topAnchor.constraint(equalTo: view.topAnchor),
-            topBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            topBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            row.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            row.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 2),
-            row.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -5),
-            row.heightAnchor.constraint(equalToConstant: 48),
-            row.bottomAnchor.constraint(equalTo: topBar.bottomAnchor),
-            hairline.leadingAnchor.constraint(equalTo: topBar.leadingAnchor),
-            hairline.trailingAnchor.constraint(equalTo: topBar.trailingAnchor),
-            hairline.bottomAnchor.constraint(equalTo: topBar.bottomAnchor),
-            hairline.heightAnchor.constraint(equalToConstant: 0.5),
-            backButton.widthAnchor.constraint(equalToConstant: 40),
-            backButton.heightAnchor.constraint(equalToConstant: 44),
-            shareButton.widthAnchor.constraint(equalToConstant: 44),
-            shareButton.heightAnchor.constraint(equalToConstant: 44),
-            followButton.heightAnchor.constraint(equalToConstant: 28),
+            topBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 2),
+            topBar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 14),
+            topBar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -14),
+            topBar.heightAnchor.constraint(equalToConstant: NoteTopBar.height),
+            backButton.widthAnchor.constraint(equalToConstant: NoteTopBar.height),
+            shareButton.widthAnchor.constraint(equalToConstant: NoteTopBar.height),
+            authorControl.widthAnchor.constraint(lessThanOrEqualToConstant: 190),
         ])
     }
 
@@ -266,6 +255,9 @@ final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding
         scrollView.alwaysBounceVertical = true
         scrollView.keyboardDismissMode = .interactive
         scrollView.delegate = self
+        // The page starts under the floating buttons, then scrolls behind them to the very top.
+        scrollView.contentInset.top = NoteTopBar.height + 10
+        if #available(iOS 26.0, *) { scrollView.topEdgeEffect.isHidden = true }
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(scrollView)
 
@@ -358,7 +350,7 @@ final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding
         contentStack.addArrangedSubview(textStack)
 
         NSLayoutConstraint.activate([
-            scrollView.topAnchor.constraint(equalTo: topBar.bottomAnchor),
+            scrollView.topAnchor.constraint(equalTo: view.topAnchor),
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             contentStack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
@@ -390,6 +382,7 @@ final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding
     private func renderNote() {
         let author = noteCard
         authorControl.configure(name: author.author, avatarURL: author.authorAvatarURL, mood: author.artworkMood)
+        authorGlass.isHidden = author.author.isEmpty
 
         if let body = postBody, !body.images.isEmpty {
             gallery.configure(urls: body.images)
@@ -590,17 +583,13 @@ final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding
         commentButton.configure(symbol: "ellipsis.message", tint: Theme.textPrimary, count: commentTotal, label: "评论")
 
         let author = noteCard
-        followButton.isHidden = author.creatorId.isEmpty && !social.followed
+        followGlass.isHidden = author.creatorId.isEmpty && !social.followed
         var config = UIButton.Configuration.plain()
-        config.cornerStyle = .capsule
-        config.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 14, bottom: 5, trailing: 14)
+        config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
         config.attributedTitle = AttributedString(
             social.followed ? "已关注" : "关注",
-            attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 13.5, weight: .medium)])
+            attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 15, weight: .semibold)])
         )
-        config.background.strokeWidth = social.followed ? 0 : 1
-        config.background.strokeColor = accent
-        config.background.backgroundColor = social.followed ? Theme.noteField : .clear
         config.baseForegroundColor = social.followed ? Theme.textSecondary : accent
         followButton.configuration = config
         followButton.accessibilityLabel = social.followed ? "已关注 \(author.author)" : "关注 \(author.author)"
@@ -1251,7 +1240,59 @@ private final class NotePictureCell: UICollectionViewCell {
     }
 }
 
-/// The note's author in the top bar: round 32pt avatar and name; a tap opens their page.
+/// The row the glass buttons float in: a touch between them falls through to the page.
+private final class NoteTopBar: UIStackView {
+    static let height: CGFloat = 42
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        return hit === self ? nil : hit
+    }
+}
+
+/// One floating capsule of liquid glass around a control; chrome blur with a fine edge before iOS 26.
+private final class NoteGlassView: UIView {
+    private let effectView = UIVisualEffectView()
+
+    init(_ control: UIControl, tint: UIColor? = nil) {
+        super.init(frame: .zero)
+        if #available(iOS 26.0, *) {
+            let glass = UIGlassEffect(style: .regular)
+            glass.isInteractive = true
+            glass.tintColor = tint
+            effectView.effect = glass
+            effectView.cornerConfiguration = .capsule()
+        } else {
+            effectView.effect = UIBlurEffect(style: .systemChromeMaterial)
+            effectView.layer.cornerRadius = NoteTopBar.height / 2
+            effectView.clipsToBounds = true
+            effectView.layer.borderWidth = 0.5
+            effectView.layer.borderColor = UIColor(white: 0.5, alpha: 0.3).cgColor
+            layer.shadowOpacity = 0.1
+            layer.shadowRadius = 8
+            layer.shadowOffset = CGSize(width: 0, height: 2)
+        }
+        pin(effectView, in: self)
+        pin(control, in: effectView.contentView)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    private func pin(_ child: UIView, in parent: UIView) {
+        child.translatesAutoresizingMaskIntoConstraints = false
+        parent.addSubview(child)
+        NSLayoutConstraint.activate([
+            child.topAnchor.constraint(equalTo: parent.topAnchor),
+            child.leadingAnchor.constraint(equalTo: parent.leadingAnchor),
+            child.trailingAnchor.constraint(equalTo: parent.trailingAnchor),
+            child.bottomAnchor.constraint(equalTo: parent.bottomAnchor),
+        ])
+    }
+}
+
+/// The note's author among the top buttons: round 26pt avatar and name; a tap opens their page.
 private final class NoteAuthorControl: UIControl {
     private let avatar = AvatarBadgeView()
     private let nameLabel = UILabel()
@@ -1268,14 +1309,13 @@ private final class NoteAuthorControl: UIControl {
         nameLabel.translatesAutoresizingMaskIntoConstraints = false
         addSubview(nameLabel)
         NSLayoutConstraint.activate([
-            avatar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            avatar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
             avatar.centerYAnchor.constraint(equalTo: centerYAnchor),
-            avatar.widthAnchor.constraint(equalToConstant: 32),
-            avatar.heightAnchor.constraint(equalToConstant: 32),
-            nameLabel.leadingAnchor.constraint(equalTo: avatar.trailingAnchor, constant: 8),
-            nameLabel.trailingAnchor.constraint(equalTo: trailingAnchor),
+            avatar.widthAnchor.constraint(equalToConstant: 26),
+            avatar.heightAnchor.constraint(equalToConstant: 26),
+            nameLabel.leadingAnchor.constraint(equalTo: avatar.trailingAnchor, constant: 7),
+            nameLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
             nameLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            heightAnchor.constraint(equalToConstant: 44),
         ])
     }
 
@@ -1287,8 +1327,6 @@ private final class NoteAuthorControl: UIControl {
         avatar.configure(name: name, mood: mood, fontSize: 12, avatarURL: avatarURL)
         nameLabel.text = name
         accessibilityLabel = "\(name) 的主页"
-        isHidden = name.isEmpty
-        invalidateIntrinsicContentSize()
     }
 }
 

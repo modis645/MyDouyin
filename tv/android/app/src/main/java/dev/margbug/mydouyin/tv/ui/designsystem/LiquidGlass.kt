@@ -78,13 +78,16 @@ private fun glassRim(isDark: Boolean): Brush = Brush.verticalGradient(
     else listOf(Color.White, Color(0x1A0F172A), Color(0x290F172A)),
 )
 
-/** A floating glass bar: the page blurred and bent at the rim, a tint, a sheen from the top and a bright edge. */
+/**
+ * A floating glass bar: the page blurred and bent at the rim, a tint, a sheen from the top and a bright edge.
+ * [clear] suits a small button: what passes behind shows through more.
+ */
 @Composable
-internal fun LiquidGlass(backdrop: GlassBackdrop?, radius: Dp, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+internal fun LiquidGlass(backdrop: GlassBackdrop?, radius: Dp, modifier: Modifier = Modifier, clear: Boolean = false, content: @Composable BoxScope.() -> Unit) {
     val isDark = MyDouyinColors.current.isDark
     val shape = RoundedCornerShape(radius)
     val shade = if (isDark) Color(0xA6000000) else Color(0x330F172A)
-    Box(modifier.shadow(14.dp, shape, ambientColor = shade, spotColor = shade).clip(shape)) {
+    Box(modifier.shadow(if (clear) 8.dp else 14.dp, shape, ambientColor = shade, spotColor = shade).clip(shape)) {
         if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             var origin by remember { mutableStateOf(Offset.Zero) }
             Box(
@@ -92,17 +95,18 @@ internal fun LiquidGlass(backdrop: GlassBackdrop?, radius: Dp, modifier: Modifie
                     .onGloballyPositioned { origin = it.positionInRoot() }
                     .graphicsLayer {
                         clip = true
-                        renderEffect = glassEffect(size, blurPx = 18.dp.toPx(), radiusPx = radius.toPx(), rimPx = 14.dp.toPx()).asComposeRenderEffect()
+                        renderEffect = glassEffect(size, blurPx = (if (clear) 7.dp else 18.dp).toPx(), radiusPx = radius.toPx(), rimPx = 14.dp.toPx()).asComposeRenderEffect()
                     }
                     .drawBehind {
                         translate(backdrop.origin.x - origin.x, backdrop.origin.y - origin.y) { drawLayer(backdrop.layer) }
                     },
             )
         }
-        val sheen = if (isDark) 0.10f else 0.45f
+        val sheen = if (isDark) 0.10f else if (clear) 0.25f else 0.45f
+        val tint = glassTint(isDark, blurred = backdrop != null)
         Box(
             Modifier.matchParentSize()
-                .background(glassTint(isDark, blurred = backdrop != null))
+                .background(if (clear && backdrop != null) tint.copy(alpha = 0.55f) else tint)
                 .background(Brush.verticalGradient(0f to Color.White.copy(alpha = sheen), 0.5f to Color.Transparent))
                 .border(1.dp, glassRim(isDark), shape),
         )

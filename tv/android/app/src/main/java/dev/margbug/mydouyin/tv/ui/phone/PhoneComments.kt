@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -91,6 +92,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -340,9 +342,10 @@ internal fun PhoneCommentsInlineContent(
 
 /**
  * What a note's page shows above its comments and scrolls away with them (#1484): keyed [rows], then the
- * comments' own header with the site's [commentCount]. Its [actions] sit by the comment box until one types.
+ * comments' own header with the site's [commentCount]. Its [actions] sit by the comment box until one types;
+ * [top] is what the page floats over the list's start.
  */
-internal class CommentsLead(val commentCount: Long, val rows: List<Pair<String, @Composable () -> Unit>>, val actions: List<LeadAction>)
+internal class CommentsLead(val commentCount: Long, val rows: List<Pair<String, @Composable () -> Unit>>, val actions: List<LeadAction>, val top: Dp)
 
 /** A note's 点赞 or 收藏: its count, or what it does while there is none; [tint] once it is on. */
 internal class LeadAction(val label: String, val icon: ImageVector, val tint: Color? = null, val onClick: () -> Unit)
@@ -443,7 +446,7 @@ private fun CommentsPanel(
             when {
                 shownDanmaku != null -> DanmakuList(shownDanmaku)
                 lead == null && rows.isEmpty() -> NoCommentsYet(thread, verify, controller::retry, Modifier.align(Alignment.Center))
-                else -> LazyColumn(Modifier.fillMaxSize(), state = listState) {
+                else -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = lead?.top ?: 0.dp)) {
                     lead?.rows?.forEach { (key, content) -> item(key = "lead:$key") { content() } }
                     if (lead != null) item(key = "comments-header") { InlineCommentsHeader(controller, lead.commentCount) }
                     if (rows.isEmpty()) item(key = "no-comments") {

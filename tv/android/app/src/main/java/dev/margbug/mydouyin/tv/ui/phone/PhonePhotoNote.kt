@@ -7,14 +7,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -55,6 +61,8 @@ import dev.margbug.mydouyin.tv.ui.DynamicPostContent
 import dev.margbug.mydouyin.tv.ui.DynamicPostUi
 import dev.margbug.mydouyin.tv.ui.LocalImageLoader
 import dev.margbug.mydouyin.tv.ui.designsystem.AvatarBadgeView
+import dev.margbug.mydouyin.tv.ui.designsystem.GlassBackdrop
+import dev.margbug.mydouyin.tv.ui.designsystem.LiquidGlass
 import dev.margbug.mydouyin.tv.ui.designsystem.MyDouyinColors
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneHairlineDivider
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneIconButton
@@ -69,45 +77,64 @@ import kotlinx.serialization.json.jsonPrimitive
 private val NoteRed = Color(0xFFFF2442)
 private val NoteStar = Color(0xFFFFB800)
 
-/** A photo note's bar as the site's app has it: back, who wrote it, 关注 and share. */
+private val NoteButton = 42.dp
+
+/** A photo note's four glass buttons, afloat over the page: back, who wrote it, 关注 and share. The gaps between them take no touch. */
 @Composable
-internal fun RowScope.PhotoNoteBar(vm: AppViewModel, ui: DynamicPostUi, post: DynamicPostContent, onShare: (String) -> Unit) {
+internal fun PhotoNoteBar(vm: AppViewModel, ui: DynamicPostUi, post: DynamicPostContent, backdrop: GlassBackdrop?, onShare: (String) -> Unit) {
     val tokens = MyDouyinColors.current
-    PhoneIconButton(PhoneIcons.ChevronLeft, "返回", vm::closeDynamicPost, iconSize = 24.dp, containerColor = Color.Transparent, borderColor = Color.Transparent)
-    val openAuthor = authorOpener(vm, ui, post)
-    val name = post.author.ifEmpty { vm.modeInfo(ui.card.source).label }
     Row(
-        Modifier.weight(1f).clip(CircleShape).then(if (openAuthor != null) Modifier.clickable(role = Role.Button, onClick = openAuthor) else Modifier),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        AvatarBadgeView(name, url = vm.imageUrl(post.authorAvatar, ui.card.source), size = 32.dp)
-        PhoneText(name, style = PhoneTypography.label.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        LiquidGlass(backdrop, NoteButton / 2, clear = true) {
+            PhoneIconButton(PhoneIcons.ChevronLeft, "返回", vm::closeDynamicPost, size = NoteButton, iconSize = 24.dp, containerColor = Color.Transparent, borderColor = Color.Transparent)
+        }
+        val openAuthor = authorOpener(vm, ui, post)
+        val name = post.author.ifEmpty { vm.modeInfo(ui.card.source).label }
+        Box(Modifier.weight(1f)) {
+            LiquidGlass(backdrop, NoteButton / 2, Modifier.widthIn(max = 190.dp), clear = true) {
+                Row(
+                    Modifier.height(NoteButton).then(if (openAuthor != null) Modifier.clickable(role = Role.Button, onClick = openAuthor) else Modifier)
+                        .padding(start = 8.dp, end = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    AvatarBadgeView(name, url = vm.imageUrl(post.authorAvatar, ui.card.source), size = 26.dp)
+                    PhoneText(name, style = PhoneTypography.label.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                }
+            }
+        }
+        if (ui.actions.canFollow) {
+            val followed = ui.actions.followed
+            LiquidGlass(backdrop, NoteButton / 2, clear = true) {
+                PhoneText(
+                    if (followed) "已关注" else "关注",
+                    // Tinted a little more, so that its red reads over any picture.
+                    Modifier.background((if (tokens.isDark) Color.Black else Color.White).copy(alpha = 0.4f))
+                        .height(NoteButton)
+                        .semantics { selected = followed }
+                        .clickable(role = Role.Button) { vm.interactWithNote(InteractAction.FOLLOW) }
+                        .padding(horizontal = 16.dp).wrapContentHeight(),
+                    style = PhoneTypography.label.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                    color = if (followed) tokens.textSecondary else NoteRed,
+                    maxLines = 1,
+                )
+            }
+        }
+        val title = ui.body?.title.orEmpty().ifBlank { post.text }
+        LiquidGlass(backdrop, NoteButton / 2, clear = true) {
+            PhoneIconButton(
+                PhoneIcons.ShareArrow, "分享笔记", { onShare(listOf(title, post.link).filter { it.isNotBlank() }.joinToString("\n")) },
+                size = NoteButton, iconSize = 23.dp, containerColor = Color.Transparent, borderColor = Color.Transparent,
+            )
+        }
     }
-    if (ui.actions.canFollow) {
-        val followed = ui.actions.followed
-        PhoneText(
-            if (followed) "已关注" else "关注",
-            Modifier.clip(CircleShape)
-                .then(if (followed) Modifier.background(tokens.well) else Modifier.border(1.dp, NoteRed, CircleShape))
-                .semantics { selected = followed }
-                .clickable(role = Role.Button) { vm.interactWithNote(InteractAction.FOLLOW) }
-                .padding(horizontal = 15.dp, vertical = 5.dp),
-            style = PhoneTypography.label.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium),
-            color = if (followed) tokens.textSecondary else NoteRed,
-            maxLines = 1,
-        )
-    }
-    val title = ui.body?.title.orEmpty().ifBlank { post.text }
-    PhoneIconButton(
-        PhoneIcons.ShareArrow, "分享笔记", { onShare(listOf(title, post.link).filter { it.isNotBlank() }.joinToString("\n")) },
-        iconSize = 23.dp, containerColor = Color.Transparent, borderColor = Color.Transparent,
-    )
 }
 
 /**
- * A photo note under its bar (#1484): the pictures to swipe through, the text, then the comments, all in
- * one scroll with the comment box, 点赞 and 收藏 pinned at the foot.
+ * A photo note, starting under its floating buttons and scrolling behind them (#1484): the pictures to swipe
+ * through, the text, then the comments, all in one scroll with the comment box, 点赞 and 收藏 pinned at the foot.
  */
 @Composable
 internal fun PhotoNoteContent(
@@ -129,9 +156,10 @@ internal fun PhotoNoteContent(
         if (a.canLike) add(LeadAction(actionCaption(a.likeCount, "点赞"), if (a.liked) PhoneIcons.HeartFilled else PhoneIcons.Heart, NoteRed.takeIf { a.liked }) { vm.interactWithNote(InteractAction.LIKE) })
         if (a.canCollect) add(LeadAction(actionCaption(a.favoriteCount, "收藏"), if (a.collected) PhoneIcons.StarFilled else PhoneIcons.Star, NoteStar.takeIf { a.collected }) { vm.interactWithNote(InteractAction.COLLECT) })
     }
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + NoteButton + 14.dp
     val core = vm.client
     if (core == null || "comments" !in vm.modeInfo(ui.card.source).capabilities) {
-        LazyColumn(modifier.fillMaxWidth().navigationBarsPadding()) {
+        LazyColumn(modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(top = top)) {
             rows.forEach { (key, content) -> item(key) { content() } }
             item("actions") { Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) { LeadActions(actions) } }
         }
@@ -143,7 +171,7 @@ internal fun PhotoNoteContent(
     }
     PhoneCommentsInlineContent(
         comments, core, modifier.navigationBarsPadding(), vm::startVerification,
-        lead = CommentsLead(a.commentCount, rows, actions),
+        lead = CommentsLead(a.commentCount, rows, actions, top),
     )
 }
 

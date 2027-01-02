@@ -667,7 +667,7 @@ internal const val DOCK_CAPSULE_TAG = "dock_capsule"
 /** The bar itself: liquid glass, or the plain frosted capsule with 液态玻璃底栏 off. */
 @Composable
 private fun DockSurface(glass: Boolean, backdrop: GlassBackdrop?, modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
-    if (glass) return LiquidGlass(backdrop, MyDouyinRadius.dock, modifier, content)
+    if (glass) return LiquidGlass(backdrop, MyDouyinRadius.dock, modifier, content = content)
     val tokens = MyDouyinColors.current
     val shape = RoundedCornerShape(MyDouyinRadius.dock)
     val shadowTint = if (tokens.isDark) Color(0xA6000000) else tokens.cardShadow

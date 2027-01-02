@@ -80,12 +80,13 @@ import dev.margbug.mydouyin.tv.ui.DynamicPostUi
 import dev.margbug.mydouyin.tv.ui.LocalImageLoader
 import dev.margbug.mydouyin.tv.ui.designsystem.LocalMyDouyinColors
 import dev.margbug.mydouyin.tv.ui.designsystem.MyDouyinColors
-import dev.margbug.mydouyin.tv.ui.designsystem.PhoneHairlineDivider
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneIconButton
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneIcons
 import dev.margbug.mydouyin.tv.ui.designsystem.PhonePrimaryButton
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneSecondaryButton
+import dev.margbug.mydouyin.tv.ui.designsystem.glassBackdrop
 import dev.margbug.mydouyin.tv.ui.designsystem.onOpenNote
+import dev.margbug.mydouyin.tv.ui.designsystem.rememberGlassBackdrop
 import dev.margbug.mydouyin.tv.ui.parseDynamicPost
 import dev.margbug.mydouyin.tv.ui.theme.LocalAccent
 import kotlinx.coroutines.launch
@@ -162,6 +163,7 @@ private fun PostPage(vm: AppViewModel, ui: DynamicPostUi) {
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     val drag = remember { Animatable(0f) }
+    val backdrop = rememberGlassBackdrop(note)
     val dismissPx = with(density) { 120.dp.toPx() }
     val openImage = { index: Int ->
         vm.selectDynamicPostImage(index, images.size)
@@ -178,7 +180,7 @@ private fun PostPage(vm: AppViewModel, ui: DynamicPostUi) {
                 .background(tokens.canvas)
                 .pointerInput(Unit) { detectTapGestures {} },
         ) {
-            Row(
+            if (!note) Row(
                 Modifier
                     .fillMaxWidth()
                     .background(tokens.headerFrosted)
@@ -199,25 +201,20 @@ private fun PostPage(vm: AppViewModel, ui: DynamicPostUi) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (note) {
-                    PhotoNoteBar(vm, ui, post) { shareText(context, it, "分享笔记") }
-                } else {
-                    PhoneIconButton(PhoneIcons.ChevronDown, "关闭", vm::closeDynamicPost)
-                    Text(
-                        post.kindLabel,
-                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-                        color = tokens.textPrimary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    val shareUrl = dynamicShareUrl(post)
-                    if (shareUrl.isNotEmpty()) {
-                        PhoneIconButton(PhoneIcons.Share, "分享动态", { shareText(context, shareUrl, "分享动态") })
-                    }
+                PhoneIconButton(PhoneIcons.ChevronDown, "关闭", vm::closeDynamicPost)
+                Text(
+                    post.kindLabel,
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+                    color = tokens.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                val shareUrl = dynamicShareUrl(post)
+                if (shareUrl.isNotEmpty()) {
+                    PhoneIconButton(PhoneIcons.Share, "分享动态", { shareText(context, shareUrl, "分享动态") })
                 }
             }
-            if (note) PhoneHairlineDivider(Modifier)
 
-            if (note) PhotoNoteContent(vm, ui, post, images, openImage, Modifier.weight(1f)) else LazyColumn(
+            if (note) PhotoNoteContent(vm, ui, post, images, openImage, Modifier.weight(1f).glassBackdrop(backdrop, tokens.canvas)) else LazyColumn(
                 state = list,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -290,6 +287,7 @@ private fun PostPage(vm: AppViewModel, ui: DynamicPostUi) {
             }
             if (hasSocial && !note) PostSocialBar(ui.card, canComment) { commentsOpen = true }
         }
+        if (note) PhotoNoteBar(vm, ui, post, backdrop) { shareText(context, it, "分享笔记") }
 
         if (ui.fullscreenImage && images.isNotEmpty()) {
             PhoneImageGallery(
