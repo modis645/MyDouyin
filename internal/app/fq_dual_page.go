@@ -1004,6 +1004,7 @@ func (a *app) fqReaderDualLeaf(c *ui.Context, f *fqApp, rd *fqReaderState, rp fq
 			if selectable {
 				// One selection over the page, so a drag selects across paragraphs.
 				col.Selectable().SelectionColor(selColor)
+				a.fqTextMenu(f, col)
 			}
 			col.Children(func() {
 				for bi, b := range pg.blocks {

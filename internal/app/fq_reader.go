@@ -2348,7 +2348,8 @@ func (a *app) fqReaderView(c *ui.Context) {
 		}
 	}
 
-	ui.Box(c.Key("fq-reader-root")).Fill().Background(onOff(rp.book, rp.desk, rp.bg)).Children(func() {
+	root := ui.Box(c.Key("fq-reader-root")).Fill().Background(onOff(rp.book, rp.desk, rp.bg))
+	root.Children(func() {
 		ui.Column(c.Key("fq-reader-frame")).Fill().Children(func() {
 			if !chromeHidden {
 				a.fqReaderTopBar(c, f, rd, rp, winW, leftInset, rightInset)
@@ -2441,6 +2442,9 @@ func (a *app) fqReaderView(c *ui.Context) {
 		}
 		if rd.searchOpen {
 			a.fqReaderSearchBar(c, f, rd, rp, winW, winH, rightInset, paged)
+		}
+		if f.lookup.text != "" {
+			a.fqLookupCard(c, f, rd, rp, root.Bounds(), winW, winH)
 		}
 	})
 }
@@ -2586,6 +2590,7 @@ func (a *app) fqReaderBody(c *ui.Context, f *fqApp, rd *fqReaderState, rp fqRead
 	if !ch.FontUnmapped && !rd.autoRead.active && !tapTurnOn {
 		// One selection over the text, so a drag selects across paragraphs.
 		sc.Selectable().SelectionColor(rp.accent.Alpha(0.28))
+		a.fqTextMenu(f, sc)
 	}
 	ttsBarOpen := a.fqTTSActiveForReader(f, rd)
 	flows := !paged && a.fqReaderFlows(f, rd)
@@ -4025,6 +4030,9 @@ func (a *app) fqReaderEscape() bool {
 		return true
 	}
 	switch {
+	case a.fq.lookup.text != "":
+		a.fq.lookup.text = ""
+		return true
 	case rd.searchOpen:
 		rd.searchOpen = false
 		rd.searchFocusPending = false
@@ -4099,7 +4107,7 @@ func (a *app) fqReaderHasOverlay() bool {
 		return false
 	}
 	rd := &a.fq.reader
-	return rd.searchOpen || rd.typoOpen || rd.autoRead.panelOpen || rd.bookmarksOpen || rd.tocOpen || rd.comments.open
+	return a.fq.lookup.text != "" || rd.searchOpen || rd.typoOpen || rd.autoRead.panelOpen || rd.bookmarksOpen || rd.tocOpen || rd.comments.open
 }
 
 // fqReaderInputFocused reports whether a reader text input currently holds focus.

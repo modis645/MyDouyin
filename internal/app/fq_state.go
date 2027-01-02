@@ -879,6 +879,7 @@ type fqApp struct {
 	err     string
 	img     *images
 	imgHTTP *http.Client
+	lookup  fqLookup // 查词 (#2107)
 
 	root          fqRootKind
 	stack         []*fqPage
