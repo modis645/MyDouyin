@@ -17,6 +17,24 @@ enum Theme {
         dark: UIColor(hex: 0x000000)
     )
 
+    /// An open photo note: white page, bars and comments, as the site's own app has them.
+    static let notePage = dynamic(
+        light: UIColor(hex: 0xFFFFFF),
+        dark: UIColor(hex: 0x000000)
+    )
+
+    /// A field or quiet pill on `notePage`.
+    static let noteField = dynamic(
+        light: UIColor(hex: 0xF4F4F4),
+        dark: UIColor(hex: 0x1C1C1E)
+    )
+
+    /// A `#topic` in a note: navy, over 10:1 on white.
+    static let noteTopic = dynamic(
+        light: UIColor(hex: 0x13386C),
+        dark: UIColor(hex: 0x7AA7E8)
+    )
+
     static let surface = dynamic(
         light: UIColor(hex: 0xFFFFFF),
         dark: UIColor(hex: 0x15161C)

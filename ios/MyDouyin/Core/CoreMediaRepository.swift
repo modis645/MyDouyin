@@ -902,6 +902,7 @@ final class CoreMediaRepository: AsyncMediaRepository {
                     location: reply.location,
                     likeCount: Int(clamping: reply.likeCount),
                     liked: reply.liked,
+                    isAuthor: reply.isAuthor,
                     imageURLs: reply.images.compactMap { client.imageURL(for: $0, source: source.rawValue) },
                     segments: commentSegments(reply.segments, source: source),
                     translatable: reply.translatable

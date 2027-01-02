@@ -253,13 +253,11 @@ final class TwitterTimelineAndYouTubeTests: XCTestCase {
         nav.view.layoutIfNeeded()
         vc.view.layoutIfNeeded()
 
-        XCTAssertNotNil(vc.navigationItem.standardAppearance?.backgroundColor, "PhotoNoteViewController nav bar must have an opaque canvas background")
-        if let scrollView = vc.view.subviews.first(where: { $0 is UIScrollView }) {
-            let navBottom = nav.navigationBar.frame.maxY
-            XCTAssertGreaterThanOrEqual(scrollView.frame.minY, navBottom - 1.0, "ScrollView must start at or below nav bar so floating pills never overlap scrolled text")
-        } else {
-            XCTFail("Expected UIScrollView in PhotoNoteViewController")
+        guard let scrollView = vc.view.subviews.first(where: { $0 is UIScrollView }),
+              let bar = vc.view.subviews.first(where: { $0.frame.minY == 0 && $0.frame.maxY <= scrollView.frame.minY + 1 && $0.frame.height > 0 }) else {
+            return XCTFail("the text scrolls under the note's own bar, never behind it")
         }
+        XCTAssertEqual(bar.backgroundColor?.resolvedColor(with: vc.traitCollection).cgColor.alpha, 1, "the bar is opaque")
     }
 
     // MARK: - Live Visual Proof Renders (Light & Dark X Timeline + Dark Tweet Detail)

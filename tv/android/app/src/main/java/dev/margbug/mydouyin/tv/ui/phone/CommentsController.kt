@@ -604,6 +604,7 @@ internal fun Comment.asReply() = CommentReply(
     location = location,
     likeCount = likeCount,
     liked = liked,
+    isAuthor = isAuthor,
     segments = segments,
     translatable = translatable,
 )

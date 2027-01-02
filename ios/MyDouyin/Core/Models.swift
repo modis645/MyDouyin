@@ -517,6 +517,7 @@ struct CommentReplyItem: Hashable, Sendable {
     var location: String = ""
     var likeCount: Int = 0
     var liked: Bool = false
+    var isAuthor: Bool = false
     var imageURLs: [URL] = []
     var segments: [CommentSegment] = []
     var translatable: Bool = false

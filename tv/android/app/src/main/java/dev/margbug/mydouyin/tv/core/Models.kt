@@ -810,6 +810,7 @@ data class CommentReply(
     val location: String = "",
     val likeCount: Long = 0,
     val liked: Boolean = false,
+    val isAuthor: Boolean = false,
     val segments: List<CommentSegment> = emptyList(),
     val translatable: Boolean = false,
 )

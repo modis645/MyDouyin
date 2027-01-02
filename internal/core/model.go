@@ -305,6 +305,7 @@ type CommentReply struct {
 	Location  string           `json:"location,omitempty"`
 	LikeCount int64            `json:"likeCount,omitempty"`
 	Liked     bool             `json:"liked,omitempty"`
+	IsAuthor  bool             `json:"isAuthor,omitempty"`
 	Images    []string         `json:"images,omitempty"`
 	Segments  []CommentSegment `json:"segments,omitempty"`
 }

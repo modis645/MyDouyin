@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
@@ -91,7 +92,7 @@ class XhsPhotoNoteTest {
                 return when (url.encodedPath) {
                     "/api/v1/modes" -> MockResponse().addHeader("Connection", "close").setBody(
                         """{"modes":[{"id":"xhs","name":"MyXHS","label":"小红书","ready":true,"isPlugin":true,"layout":"waterfall",
-                           "capabilities":["home","catalog","detail","comments","comment_post","interact"]}]}""",
+                           "capabilities":["home","catalog","detail","search","comments","comment_post","interact"]}]}""",
                     )
                     "/api/v1/modes/xhs/detail" -> if (url.queryParameter("id") != "n1") MockResponse().addHeader("Connection", "close").setResponseCode(404) else MockResponse().addHeader("Connection", "close").setBody(
                         """{"card":{"source":"xhs","id":"n1","title":"春日穿搭","author":"小红","authorId":"u1",
@@ -99,7 +100,7 @@ class XhsPhotoNoteTest {
                            "canCollect":true,"canFollow":true,"tags":["春日","OOTD"],
                            "postBody":{"title":"春日穿搭","images":["http://127.0.0.1/a.jpg","http://127.0.0.1/b.jpg"],
                              "blocks":[{"kind":"image","imageIndex":0,"ratio":0.75},{"kind":"image","imageIndex":1},
-                                       {"kind":"paragraph","runs":[{"text":"第一行正文 #春日"}]}]}}""",
+                                       {"kind":"paragraph","runs":[{"text":"第一行正文 #春日[话题]#"}]}]}}""",
                     )
                     "/api/v1/modes/xhs/channels" -> MockResponse().addHeader("Connection", "close").setBody(
                         """{"channels":[{"id":"explore","title":"发现","kind":"grid"},{"id":"follow","title":"关注","kind":"grid"},{"id":"video","title":"视频","kind":"short_feed"}]}""",
@@ -131,7 +132,7 @@ class XhsPhotoNoteTest {
                     "/api/v1/modes/xhs/comments" -> MockResponse().addHeader("Connection", "close").setBody(
                         when {
                             request.method == "POST" -> """{"id":"mine","author":"我","text":"我也喜欢"}"""
-                            url.queryParameter("replyId") == "c1" -> """{"items":[{"id":"r1","author":"乙","text":"同意楼上"}],"hasMore":false}"""
+                            url.queryParameter("replyId") == "c1" -> """{"items":[{"id":"r1","author":"小红","text":"同意楼上","isAuthor":true}],"hasMore":false}"""
                             url.queryParameter("cursor") == "p2" -> """{"items":[{"id":"c2","author":"丙","text":"第二页评论"}],"hasMore":false,"canPost":true}"""
                             else -> """{"items":[{"id":"c1","author":"甲","text":"好看","replyCount":1}],"nextCursor":"p2","hasMore":true,"canPost":true}"""
                         },
@@ -215,7 +216,7 @@ class XhsPhotoNoteTest {
         composeRule.onNodeWithText("1/2").assertIsDisplayed()
         composeRule.onNodeWithText("春日穿搭").assertIsDisplayed()
         composeRule.onNodeWithText("第一行正文 #春日").assertIsDisplayed()
-        composeRule.onNodeWithText("OOTD").assertIsDisplayed()
+        composeRule.onNodeWithText("#OOTD").assertIsDisplayed()
         composeRule.onNodeWithText("春日").assertDoesNotExist()
         composeRule.onNodeWithText("小红").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("评论输入框").assertIsDisplayed()
@@ -232,6 +233,7 @@ class XhsPhotoNoteTest {
         composeRule.saveUiCapture("xhs-photo-note-comments")
         composeRule.onNodeWithText("展开 1 条回复").performClick()
         waitFor { composeRule.onAllNodesWithText("同意楼上").fetchSemanticsNodes().isNotEmpty() }
+        composeRule.onNodeWithText("作者").assertExists()
         composeRule.onNodeWithContentDescription("评论输入框").performTextInput("我也喜欢")
         composeRule.onNodeWithText("发送").performClick()
         waitFor { composeRule.onAllNodesWithText("我也喜欢").fetchSemanticsNodes().isNotEmpty() }
@@ -345,6 +347,18 @@ class XhsPhotoNoteTest {
         pumpFrames()
         composeRule.onNodeWithText("小红").performClick()
         assertAuthorsWorksShown()
+    }
+
+    @Test
+    fun aTopicInTheTextSearchesItsSite() {
+        val vm = showXhs()
+        composeRule.runMain { vm.openCard(note("gallery")) }
+        waitFor { vm.dynamicPost?.body != null }
+        pumpFrames()
+        composeRule.onNodeWithText("第一行正文 #春日").performFirstLinkClick()
+        waitFor { vm.page == Page.SEARCH }
+        assertEquals("春日" to xhs, vm.search.text to vm.search.lockedMode)
+        assertEquals(null, vm.dynamicPost)
     }
 
     /** A note opened from 历史 has no token on its card: the playing session brings it. */

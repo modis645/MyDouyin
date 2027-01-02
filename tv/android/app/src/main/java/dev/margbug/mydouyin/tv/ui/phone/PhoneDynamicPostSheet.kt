@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,12 +76,16 @@ import dev.margbug.mydouyin.tv.image.downloadImages
 import dev.margbug.mydouyin.tv.image.saveImagesLabel
 import dev.margbug.mydouyin.tv.ui.AppViewModel
 import dev.margbug.mydouyin.tv.ui.DynamicPostContent
+import dev.margbug.mydouyin.tv.ui.DynamicPostUi
 import dev.margbug.mydouyin.tv.ui.LocalImageLoader
+import dev.margbug.mydouyin.tv.ui.designsystem.LocalMyDouyinColors
 import dev.margbug.mydouyin.tv.ui.designsystem.MyDouyinColors
+import dev.margbug.mydouyin.tv.ui.designsystem.PhoneHairlineDivider
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneIconButton
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneIcons
 import dev.margbug.mydouyin.tv.ui.designsystem.PhonePrimaryButton
 import dev.margbug.mydouyin.tv.ui.designsystem.PhoneSecondaryButton
+import dev.margbug.mydouyin.tv.ui.designsystem.onOpenNote
 import dev.margbug.mydouyin.tv.ui.parseDynamicPost
 import dev.margbug.mydouyin.tv.ui.theme.LocalAccent
 import kotlinx.coroutines.launch
@@ -126,6 +131,12 @@ internal fun dynamicPlainText(post: DynamicPostContent): String = buildList {
 @Composable
 internal fun PhoneDynamicPostSheet(vm: AppViewModel) {
     val ui = vm.dynamicPost ?: return
+    val theme = MyDouyinColors.current
+    CompositionLocalProvider(LocalMyDouyinColors provides if (ui.card.isPhotoNote) theme.onOpenNote() else theme) { PostPage(vm, ui) }
+}
+
+@Composable
+private fun PostPage(vm: AppViewModel, ui: DynamicPostUi) {
     val post = remember(ui.card) { parseDynamicPost(ui.card) }
     val body = ui.body
     val note = ui.card.isPhotoNote
@@ -188,18 +199,23 @@ internal fun PhoneDynamicPostSheet(vm: AppViewModel) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                PhoneIconButton(PhoneIcons.ChevronDown, "关闭", vm::closeDynamicPost)
-                Text(
-                    if (note) "图文笔记" else post.kindLabel,
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
-                    color = tokens.textPrimary,
-                    modifier = Modifier.weight(1f),
-                )
-                val shareUrl = if (note) "" else dynamicShareUrl(post)
-                if (shareUrl.isNotEmpty()) {
-                    PhoneIconButton(PhoneIcons.Share, "分享动态", { shareText(context, shareUrl) })
+                if (note) {
+                    PhotoNoteBar(vm, ui, post) { shareText(context, it, "分享笔记") }
+                } else {
+                    PhoneIconButton(PhoneIcons.ChevronDown, "关闭", vm::closeDynamicPost)
+                    Text(
+                        post.kindLabel,
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+                        color = tokens.textPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    val shareUrl = dynamicShareUrl(post)
+                    if (shareUrl.isNotEmpty()) {
+                        PhoneIconButton(PhoneIcons.Share, "分享动态", { shareText(context, shareUrl, "分享动态") })
+                    }
                 }
             }
+            if (note) PhoneHairlineDivider(Modifier)
 
             if (note) PhotoNoteContent(vm, ui, post, images, openImage, Modifier.weight(1f)) else LazyColumn(
                 state = list,
@@ -330,17 +346,21 @@ private fun PostSocialBar(card: MediaCard, canComment: Boolean, onComments: () -
     }
 }
 
-@Composable
-internal fun AuthorRow(vm: AppViewModel, post: DynamicPostContent) {
-    val tokens = MyDouyinColors.current
-    val ui = vm.dynamicPost ?: return
-    val avatar = remember(post.authorAvatar, vm.client) { vm.imageUrl(post.authorAvatar, ui.card.source) }
-    val openCreator = post.authorId.takeIf { it.isNotEmpty() }?.let { id ->
+/** Opens the page of [post]'s author in place of the post; null when the site names no author. */
+internal fun authorOpener(vm: AppViewModel, ui: DynamicPostUi, post: DynamicPostContent): (() -> Unit)? =
+    post.authorId.takeIf { it.isNotEmpty() }?.let { id ->
         {
             vm.closeDynamicPost()
             vm.openCreator(ui.card.source, id, name = post.author, avatar = post.authorAvatar, authorToken = ui.card.authorToken)
         }
     }
+
+@Composable
+private fun AuthorRow(vm: AppViewModel, post: DynamicPostContent) {
+    val tokens = MyDouyinColors.current
+    val ui = vm.dynamicPost ?: return
+    val avatar = remember(post.authorAvatar, vm.client) { vm.imageUrl(post.authorAvatar, ui.card.source) }
+    val openCreator = authorOpener(vm, ui, post)
     Row(
         Modifier
             .fillMaxWidth()
@@ -368,7 +388,7 @@ internal fun AuthorRow(vm: AppViewModel, post: DynamicPostContent) {
         }
         Column(Modifier.weight(1f)) {
             Text(
-                post.author.ifEmpty { if (ui.card.isPhotoNote) vm.modeInfo(ui.card.source).label else "哔哩哔哩动态" },
+                post.author.ifEmpty { "哔哩哔哩动态" },
                 style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
                 color = tokens.textPrimary,
                 maxLines = 1,
@@ -516,12 +536,12 @@ private fun PostImage(url: String, modifier: Modifier, onClick: () -> Unit) {
     }
 }
 
-private fun shareText(context: Context, text: String) {
+private fun shareText(context: Context, text: String, title: String) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)
     }
-    runCatching { context.startActivity(Intent.createChooser(send, "分享动态").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    runCatching { context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 internal fun copyText(context: Context, text: String) {

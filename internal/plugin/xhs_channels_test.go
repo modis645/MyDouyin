@@ -273,7 +273,7 @@ func TestXHSNoteSocialAndInteract(t *testing.T) {
 				{"name":"Emoji 表情","emoji":[{"image_name":"[天幕R]","image":"https://fe-video-qc.xhscdn.com/fe-platform/tent.png"}]}]}]}}}`))
 		case "/api/sns/web/v2/comment/page":
 			_, _ = w.Write([]byte(`{"code":0,"success":true,"data":{"comments":[{"id":"c1","content":"好看","user_info":{"nickname":"路人"},"sub_comment_count":"5",
-				"sub_comments":[{"id":"r1","content":"同意","user_info":{"nickname":"甲"},"target_comment":{"user_info":{"nickname":"路人"}}}],
+				"sub_comments":[{"id":"r1","content":"同意","user_info":{"nickname":"甲"},"show_tags":["is_author"],"target_comment":{"user_info":{"nickname":"路人"}}}],
 				"sub_comment_cursor":"r1","sub_comment_has_more":true}]}}`))
 		default:
 			b, _ := io.ReadAll(r.Body)

@@ -260,6 +260,14 @@ fun detailMoodCanvasFor(mode: Mode): Color = when (mode) {
 fun MyDouyinColorTokens.onNotePage(): MyDouyinColorTokens =
     if (isDark) this else Color(0xFFF5F5F5).let { copy(canvas = it, headerFrosted = it) }
 
+/** An open photo note: white page, bars and comments, as the site's own app has them; black in dark. */
+fun MyDouyinColorTokens.onOpenNote(): MyDouyinColorTokens =
+    if (isDark) copy(headerFrosted = canvas, surfacePopover = canvas, well = Color(0xFF1C1C1E))
+    else copy(canvas = surface, headerFrosted = surface, well = Color(0xFFF4F4F4), textPrimary = Color(0xFF1A1A1A))
+
+/** A `#topic` in a note: navy, over 10:1 on white. */
+val MyDouyinColorTokens.noteTopic: Color get() = if (isDark) Color(0xFF7AA7E8) else Color(0xFF13386C)
+
 val LocalMyDouyinColors = staticCompositionLocalOf { BlackHoleDarkTokens }
 val LocalOnAccent = staticCompositionLocalOf { Color.White }
 

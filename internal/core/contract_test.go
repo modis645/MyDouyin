@@ -401,7 +401,7 @@ func contractFixtures() map[string]any {
 					},
 					Replies: []CommentReply{{
 						ID: "r1", Author: "作者", Avatar: "https://example.com/avatar.jpg", ReplyTo: "观众", ReplyToReplyID: "c1",
-						Text: "谢谢", TimeText: "刚刚", Location: "浙江", LikeCount: 2,
+						Text: "谢谢", TimeText: "刚刚", Location: "浙江", LikeCount: 2, IsAuthor: true,
 						Images:   []string{"https://example.com/reply.jpg"},
 						Segments: []CommentSegment{{Kind: "mention", Text: "@观众"}, {Kind: "text", Text: " 谢谢"}},
 					}},

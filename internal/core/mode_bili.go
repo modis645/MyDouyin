@@ -1253,8 +1253,8 @@ func (b *biliMode) comment(c bili.Comment, ownerMID int64) Comment {
 		item.Replies = append(item.Replies, CommentReply{
 			ID: adaptID(reply.RPID), Author: reply.Author, Avatar: reply.Avatar, ReplyTo: reply.ReplyTo,
 			Text: reply.Content, TimeText: adaptTimeText(reply.Created), Location: reply.Location,
-			LikeCount: reply.Likes, Liked: reply.Liked, Images: b.commentImages(reply.Pictures),
-			Segments: b.commentSegments(reply.Segments),
+			LikeCount: reply.Likes, Liked: reply.Liked, IsAuthor: ownerMID > 0 && reply.MID == ownerMID,
+			Images: b.commentImages(reply.Pictures), Segments: b.commentSegments(reply.Segments),
 		})
 	}
 	return item

@@ -152,6 +152,7 @@ final class PhotoNoteTests: XCTestCase {
         XCTAssertNotNil(view("note.comment.c1", in: page))
         XCTAssertNotNil(view("note.comment.c2", in: page))
         XCTAssertTrue(all.contains("谢谢"), "a comment's replies show under it")
+        XCTAssertEqual(all.filter { $0 == "作者" }.count, 1, "the note's author is marked on their own reply alone")
         XCTAssertTrue(all.contains("说点什么…"))
         XCTAssertEqual(view("note.like", in: page)?.accessibilityValue, "9")
         XCTAssertEqual(view("note.collect", in: page)?.accessibilityValue, "3")
@@ -163,6 +164,26 @@ final class PhotoNoteTests: XCTestCase {
         page.view.layoutIfNeeded()
         let gallery = try XCTUnwrap(view("note.gallery", in: page))
         XCTAssertEqual(gallery.bounds.width, page.view.bounds.width, accuracy: 0.5, "the pictures run edge to edge")
+    }
+
+    func testTheSystemBarHidesOnTheNoteAndReturnsAfterIt() throws {
+        let store = try coreStore()
+        serveNote()
+        let (nav, page) = openNote(store)
+        XCTAssertTrue(nav.isNavigationBarHidden, "the note draws its own bar")
+        let pop = try XCTUnwrap(nav.interactivePopGestureRecognizer)
+        XCTAssertTrue(pop.delegate === page)
+        XCTAssertTrue(pop.delegate?.gestureRecognizerShouldBegin?(pop) == true, "the edge swipe still goes back")
+
+        nav.pushViewController(UIViewController(), animated: false)
+        spin(0.3)
+        XCTAssertFalse(nav.isNavigationBarHidden, "a page over the note has the system bar")
+        nav.popViewController(animated: false)
+        spin(0.3)
+        XCTAssertTrue(nav.isNavigationBarHidden)
+        nav.popViewController(animated: false)
+        spin(0.3)
+        XCTAssertFalse(nav.isNavigationBarHidden, "and so has the page under it")
     }
 
     func testSinglePictureShowsNoCounter() throws {
@@ -202,8 +223,7 @@ final class PhotoNoteTests: XCTestCase {
         XCTAssertEqual(collect.accessibilityValue, "3")
         XCTAssertEqual(try body(of: XCTUnwrap(MockURLProtocol.captured(path: interact).last))["action"] as? String, "collect")
 
-        let follow = try XCTUnwrap(page.navigationItem.rightBarButtonItems?.compactMap { $0.customView as? UIButton }
-            .first { $0.accessibilityIdentifier == "note.follow" })
+        let follow = try XCTUnwrap(view("note.follow", in: page) as? UIButton)
         MockURLProtocol.route(interact, 200, Data(#"{"canFollow":true,"followed":true}"#.utf8))
         follow.sendActions(for: .touchUpInside)
         XCTAssertEqual(title(of: follow), "已关注", "following shows at once")
@@ -466,7 +486,7 @@ final class PhotoNoteTests: XCTestCase {
         """.utf8))
         MockURLProtocol.route("/api/v1/modes/\(source.rawValue)/comments", 200, Data((commentsJSON ?? """
         {"items":[{"id":"c1","author":"阿花","text":"好看","timeText":"2026-12-02 10:00","location":"北京","likeCount":5,"replyCount":3,
-                   "replies":[{"id":"r1","author":"小红","text":"谢谢","timeText":"2026-12-02 11:00"}]},
+                   "replies":[{"id":"r1","author":"小红","text":"谢谢","timeText":"2026-12-02 11:00","isAuthor":true}]},
                   {"id":"c2","author":"阿草","text":"求链接"}],
          "nextCursor":"","hasMore":false,"canPost":true,"total":25}
         """).utf8))
@@ -543,8 +563,6 @@ final class PhotoNoteTests: XCTestCase {
             view.subviews.forEach(collect)
         }
         collect(page.view)
-        let items = (page.navigationItem.leftBarButtonItems ?? []) + (page.navigationItem.rightBarButtonItems ?? [])
-        items.compactMap(\.customView).forEach(collect)
         return out
     }
 

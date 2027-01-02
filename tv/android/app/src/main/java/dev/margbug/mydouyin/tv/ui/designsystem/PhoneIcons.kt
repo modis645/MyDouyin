@@ -211,6 +211,14 @@ object PhoneIcons {
         }
     }
 
+    val ChevronLeft: ImageVector by lazy {
+        strokeIcon("ChevronLeft", 2f) {
+            moveTo(15f, 5f)
+            lineTo(8f, 12f)
+            lineTo(15f, 19f)
+        }
+    }
+
     val ArrowLeft: ImageVector by lazy {
         strokeIcon("ArrowLeft", 2f) {
             moveTo(19f, 12f)
@@ -386,6 +394,19 @@ object PhoneIcons {
             lineTo(8f, 6f)
             moveTo(12f, 2f)
             verticalLineTo(15f)
+        }
+    }
+
+    /** 小红书's share: an open arrow turning right. */
+    val ShareArrow: ImageVector by lazy {
+        strokeIcon("ShareArrow") {
+            moveTo(13.5f, 5f)
+            lineTo(21f, 11.5f)
+            lineTo(13.5f, 18f)
+            verticalLineTo(14.3f)
+            curveTo(8.6f, 14.3f, 5.4f, 15.8f, 3f, 19f)
+            curveTo(3.6f, 13f, 7.2f, 9f, 13.5f, 8.7f)
+            close()
         }
     }
 

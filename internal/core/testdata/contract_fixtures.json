@@ -527,6 +527,7 @@
             "timeText": "刚刚",
             "location": "浙江",
             "likeCount": 2,
+            "isAuthor": true,
             "images": [
               "https://example.com/reply.jpg"
             ],

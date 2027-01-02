@@ -59,12 +59,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -275,7 +277,7 @@ internal fun CommentRichText(
     BasicText(text = annotated, modifier = modifier, style = style.copy(color = color), inlineContent = inline)
 }
 
-private fun glyph(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color) =
+private fun glyph(icon: ImageVector, tint: Color) =
     InlineTextContent(Placeholder(1.05.em, 1.em, PlaceholderVerticalAlign.TextCenter)) {
         PhoneIcon(icon, null, Modifier.fillMaxSize().padding(1.dp), tint = tint)
     }
@@ -336,9 +338,28 @@ internal fun PhoneCommentsInlineContent(
 
 /**
  * What a note's page shows above its comments and scrolls away with them (#1484): keyed [rows], then the
- * comments' own header with the site's [commentCount].
+ * comments' own header with the site's [commentCount]. Its [actions] sit by the comment box until one types.
  */
-internal class CommentsLead(val commentCount: Long, val rows: List<Pair<String, @Composable () -> Unit>>)
+internal class CommentsLead(val commentCount: Long, val rows: List<Pair<String, @Composable () -> Unit>>, val actions: List<LeadAction>)
+
+/** A note's 点赞 or 收藏: its count, or what it does while there is none; [tint] once it is on. */
+internal class LeadAction(val label: String, val icon: ImageVector, val tint: Color? = null, val onClick: () -> Unit)
+
+@Composable
+internal fun LeadActions(actions: List<LeadAction>) {
+    val tokens = MyDouyinColors.current
+    actions.forEach { action ->
+        Row(
+            Modifier.clip(CircleShape).semantics { selected = action.tint != null }
+                .clickable(role = Role.Button, onClick = action.onClick).padding(horizontal = 3.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            PhoneIcon(action.icon, null, Modifier.size(23.dp), tint = action.tint ?: tokens.textPrimary)
+            PhoneText(action.label, style = PhoneTypography.meta.copy(fontSize = 13.sp, fontFeatureSettings = "tnum"), color = tokens.textPrimary, maxLines = 1)
+        }
+    }
+}
 
 private data class GalleryRequest(val images: List<String>, val index: Int)
 
@@ -426,7 +447,8 @@ private fun CommentsPanel(
                     if (rows.isEmpty()) item(key = "no-comments") {
                         Box(Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) { NoCommentsYet(thread, verify, controller::retry) }
                     }
-                    itemsIndexed(rows, key = { _, row -> row.key }) { _, row ->
+                    itemsIndexed(rows, key = { _, row -> row.key }) { i, row ->
+                        if (lead != null && i > 0 && row is CommentRow.Root) PhoneHairlineDivider(Modifier.padding(start = 62.dp, end = 16.dp))
                         when (row) {
                             is CommentRow.Root -> RootCommentRow(
                                 comment = row.comment,
@@ -483,6 +505,11 @@ private fun CommentsPanel(
             emotePanel = emotePanel,
             inputFocus = inputFocus,
             inlineMode = inlineMode,
+            actions = lead?.let { note ->
+                note.actions + LeadAction(actionCaption(note.commentCount, "评论"), PhoneIcons.Comment) {
+                    scope.launch { listState.animateScrollToItem(note.rows.size) }
+                }
+            }.orEmpty(),
             onToggleEmotes = {
                 if (controller.emotes.isEmpty()) {
                     Toast.makeText(context, "当前平台暂无表情包", Toast.LENGTH_SHORT).show()
@@ -805,7 +832,7 @@ private fun CommentBadge(comment: Comment) {
     val accent = LocalAccent.current
     val tokens = MyDouyinColors.current
     val (text, fill, ink) = when {
-        comment.isAuthor -> Triple("作者", LikeRed, Color.White)
+        comment.isAuthor -> return AuthorBadge()
         comment.pinned -> Triple("置顶", accent.copy(alpha = 0.14f), accent)
         comment.score.isNotBlank() -> {
             val clean = comment.score.trim()
@@ -813,6 +840,14 @@ private fun CommentBadge(comment: Comment) {
         }
         else -> return
     }
+    Badge(text, fill, ink)
+}
+
+@Composable
+private fun AuthorBadge() = Badge("作者", LikeRed, Color.White)
+
+@Composable
+private fun Badge(text: String, fill: Color, ink: Color) {
     PhoneText(
         text,
         Modifier.clip(RoundedCornerShape(4.dp)).background(fill).padding(horizontal = 5.dp, vertical = 1.dp),
@@ -843,7 +878,7 @@ private fun HeartCount(liked: Boolean, count: Long, iconSize: androidx.compose.u
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        PhoneIcon(if (liked) PhoneIcons.HeartFilled else PhoneIcons.Heart, null, Modifier.size(iconSize), tint = if (liked) LikeRed else tokens.textTertiary)
+        PhoneIcon(if (liked) PhoneIcons.HeartFilled else PhoneIcons.Heart, null, Modifier.size(iconSize), tint = if (liked) LikeRed else tokens.textSecondary)
         if (count > 0) PhoneText(
             compactCount(count),
             style = PhoneTypography.meta.copy(fontFeatureSettings = "tnum"),
@@ -889,7 +924,7 @@ private fun RootCommentRow(
                 val translated = translation.shownText()
                 CommentRichText(
                     translated ?: comment.text, if (translated == null) comment.segments else emptyList(),
-                    style = PhoneTypography.body.copy(fontSize = 15.sp, lineHeight = 22.sp),
+                    style = PhoneTypography.body.copy(fontSize = 15.sp, lineHeight = 23.sp),
                     color = tokens.textPrimary,
                     imageUrl = imageUrl,
                     modifier = Modifier.padding(top = 4.dp),
@@ -898,7 +933,7 @@ private fun RootCommentRow(
             if (comment.images.isNotEmpty()) CommentPictures(comment.images, imageUrl, Modifier.padding(top = 8.dp)) { onImage(comment.images, it) }
             MetaRow(listOf(douyinCommentTime(comment.timeText), comment.location), canReply, Modifier.padding(top = 6.dp)) {
                 if (comment.translatable) TranslateLabel(translation, onTranslate)
-                HeartCount(comment.liked, comment.likeCount, 14.dp, onLike)
+                HeartCount(comment.liked, comment.likeCount, 16.dp, onLike)
             }
         }
     }
@@ -925,6 +960,7 @@ private fun ReplyCommentRow(
             val nameStyle = PhoneTypography.meta.copy(fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PhoneText(reply.author, Modifier.weight(1f, fill = false), style = nameStyle, color = tokens.textSecondary, maxLines = 1)
+                if (reply.isAuthor) Box(Modifier.padding(start = 5.dp)) { AuthorBadge() }
                 if (reply.replyTo.isNotEmpty()) {
                     PhoneText(" ▶ ", style = nameStyle.copy(fontSize = 8.sp), color = tokens.textTertiary, maxLines = 1)
                     PhoneText(reply.replyTo, Modifier.weight(1f, fill = false), style = nameStyle, color = tokens.textSecondary, maxLines = 1)
@@ -934,7 +970,7 @@ private fun ReplyCommentRow(
                 val translated = translation.shownText()
                 CommentRichText(
                     translated ?: reply.text, if (translated == null) reply.segments else emptyList(),
-                    style = PhoneTypography.body.copy(fontSize = 14.5.sp, lineHeight = 21.sp),
+                    style = PhoneTypography.body.copy(fontSize = 14.5.sp, lineHeight = 22.sp),
                     color = tokens.textPrimary,
                     imageUrl = imageUrl,
                     modifier = Modifier.padding(top = 2.dp),
@@ -949,7 +985,7 @@ private fun ReplyCommentRow(
             }
             MetaRow(listOf(douyinCommentTime(reply.timeText), reply.location), canReply, Modifier.padding(top = 4.dp)) {
                 if (reply.translatable) TranslateLabel(translation, onTranslate)
-                HeartCount(reply.liked, reply.likeCount, 12.5.dp, onLike)
+                HeartCount(reply.liked, reply.likeCount, 14.5.dp, onLike)
             }
         }
     }
@@ -1092,13 +1128,27 @@ private fun ComposeBar(
     emotePanel: Boolean,
     inputFocus: FocusRequester,
     inlineMode: Boolean,
+    actions: List<LeadAction>,
     onToggleEmotes: () -> Unit,
     onSend: () -> Unit,
 ) {
     val tokens = MyDouyinColors.current
     val accent = LocalAccent.current
     val barBg = if (inlineMode && !tokens.isDark) tokens.surface else tokens.surfacePopover
+    var typing by remember { mutableStateOf(false) }
+    val resting = actions.isNotEmpty() && !typing && !emotePanel && !controller.posting && controller.replyTarget == null && controller.draft.text.isEmpty()
     PhoneHairlineDivider(Modifier)
+    if (!controller.showsCompose && actions.isNotEmpty()) {
+        Row(
+            Modifier.fillMaxWidth().background(barBg).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            PhoneText("暂不支持评论", Modifier.weight(1f), style = PhoneTypography.meta, color = tokens.textTertiary, maxLines = 1)
+            LeadActions(actions)
+        }
+        return
+    }
     if (!controller.showsCompose) {
         PhoneText(
             "当前平台暂不支持发表评论",
@@ -1131,7 +1181,7 @@ private fun ComposeBar(
             ) {
                 if (controller.draft.text.isEmpty()) {
                     PhoneText(
-                        controller.replyTarget?.let { "回复 @${it.recipient}…" } ?: "发一条友善的评论",
+                        controller.replyTarget?.let { "回复 @${it.recipient}…" } ?: if (actions.isEmpty()) "发一条友善的评论" else "说点什么…",
                         style = PhoneTypography.body.copy(fontSize = 14.sp),
                         color = tokens.textTertiary,
                         maxLines = 1,
@@ -1146,10 +1196,10 @@ private fun ComposeBar(
                     maxLines = 4,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { onSend() }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(inputFocus).semantics { contentDescription = "评论输入框" },
+                    modifier = Modifier.fillMaxWidth().focusRequester(inputFocus).onFocusChanged { typing = it.isFocused }.semantics { contentDescription = "评论输入框" },
                 )
             }
-            Box(
+            if (resting) LeadActions(actions) else Box(
                 Modifier.size(34.dp).clip(CircleShape)
                     .semantics { contentDescription = if (emotePanel) "切换键盘" else "表情" }
                     .clickable(role = Role.Button, onClick = onToggleEmotes),

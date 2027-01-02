@@ -454,6 +454,7 @@ struct CoreCommentReply: Codable, Sendable, Hashable {
     @Lenient var location: String = ""
     @Lenient var likeCount: Int64 = 0
     @Lenient var liked: Bool = false
+    @Lenient var isAuthor: Bool = false
     @Lenient var images: [String] = []
     @Lenient var segments: [CoreCommentSegment] = []
     @Lenient var translatable: Bool = false

@@ -150,11 +150,14 @@ internal fun NoteAuthorRow(name: String, avatarUrl: String, actions: PlayActions
     }
 }
 
-private val NoteTopicMarkup = Regex("""#([^#\[\]\n]+?)\[话题]#""")
+private val NoteTopicMarkup = Regex("""#([^#\[\]\n]+?)\[话题]# ?""")
 
-/** A note's title and text as one caption, its `#旅行[话题]#` read as #旅行; a title that only repeats the text's start is left out. */
+/** A note's text with its `#旅行[话题]#` read as #旅行, a space after each so that it ends where its name does. */
+internal fun cleanNoteText(text: String): String = text.replace(NoteTopicMarkup) { "#${it.groupValues[1].trim()} " }.trim()
+
+/** A note's title and text as one caption, cleaned by [cleanNoteText]; a title that only repeats the text's start is left out. */
 internal fun noteCaption(title: String, description: String): String {
-    val body = description.replace(NoteTopicMarkup) { "#${it.groupValues[1].trim()} " }.trim()
+    val body = cleanNoteText(description)
     return if (body.startsWith(title.trim())) body else listOf(title.trim(), body).filter { it.isNotEmpty() }.joinToString("\n")
 }
 

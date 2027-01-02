@@ -1355,7 +1355,7 @@ function mapComment(c: any): CommentItem | null {
     liked: c.liked === true || undefined,
     reply_count: parseCount(c.sub_comment_count) || undefined,
     pinned: c.sticky === true || undefined,
-    is_author: false,
+    is_author: (Array.isArray(c.show_tags) && c.show_tags.includes("is_author")) || undefined,
     images: commentImagesOf(c),
     author_id: trimStr(ui.user_id) || undefined,
     author_token: trimStr(ui.xsec_token) || undefined,

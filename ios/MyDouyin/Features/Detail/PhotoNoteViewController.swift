@@ -4,7 +4,10 @@ import UIKit
 /// site's own app shows it: author and follow in the bar, the pictures edge to edge, the text with
 /// its topics, the comments right under it, and a bar to comment, like and collect.
 @MainActor
-final class PhotoNoteViewController: UIViewController {
+final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding {
+
+    /// The page draws its own flat bar: the system one wraps custom items in glass pills.
+    var prefersHiddenNavigationBar: Bool { true }
 
     private struct ReplyTarget {
         let parentId: String
@@ -68,6 +71,7 @@ final class PhotoNoteViewController: UIViewController {
     private let commentsStack = UIStackView()
     private let commentsFooter = UIButton(type: .system)
 
+    private let topBar = UIView()
     private let backButton = UIButton(type: .system)
     private let authorControl = NoteAuthorControl()
     private let followButton = UIButton(type: .system)
@@ -106,9 +110,9 @@ final class PhotoNoteViewController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = Theme.canvas
+        view.backgroundColor = Theme.notePage
         textScale = store.settings.textScale(for: card.source)
-        buildNavigationBar()
+        buildTopBar()
         buildContent()
         buildBottomBar()
         buildComposer()
@@ -122,13 +126,13 @@ final class PhotoNoteViewController: UIViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        navigationController?.setNavigationBarHidden(false, animated: animated)
+        navigationController?.setNavigationBarHidden(true, animated: animated)
         applyTextScale()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        // The custom back button would switch off the edge swipe; this page answers for it.
+        // A hidden system bar switches off the edge swipe; this page answers for it.
         if let pop = navigationController?.interactivePopGestureRecognizer, pop.delegate !== self {
             previousPopDelegate = pop.delegate
             pop.delegate = self
@@ -140,6 +144,10 @@ final class PhotoNoteViewController: UIViewController {
         endCompose()
         if let pop = navigationController?.interactivePopGestureRecognizer, pop.delegate === self {
             pop.delegate = previousPopDelegate
+        }
+        // The page shown next gets its bar back; a swipe let go halfway returns here through viewWillAppear.
+        if let nav = navigationController, nav.topViewController !== self {
+            nav.syncNavigationBarHiddenForTopViewController(animated: animated)
         }
     }
 
@@ -157,26 +165,17 @@ final class PhotoNoteViewController: UIViewController {
         gallery.setImageHeight(noteGalleryHeight(width: view.bounds.width, ratio: galleryRatio))
     }
 
-    // MARK: - Navigation bar
+    // MARK: - Top bar
 
-    private func buildNavigationBar() {
-        let appearance = UINavigationBarAppearance()
-        appearance.configureWithOpaqueBackground()
-        appearance.backgroundColor = Theme.canvas
-        appearance.shadowColor = Theme.hairline
-        navigationItem.standardAppearance = appearance
-        navigationItem.scrollEdgeAppearance = appearance
-        navigationItem.compactAppearance = appearance
-        navigationItem.title = ""
-
+    private func buildTopBar() {
         let isModalRoot = navigationController?.viewControllers.first === self && presentingViewController != nil
         var backConfig = UIButton.Configuration.plain()
         backConfig.image = UIImage(
             systemName: isModalRoot ? "xmark" : "chevron.left",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium)
         )
         backConfig.baseForegroundColor = Theme.textPrimary
-        backConfig.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 4)
+        backConfig.contentInsets = .zero
         backButton.configuration = backConfig
         backButton.accessibilityLabel = isModalRoot ? "关闭" : "返回"
         backButton.addAction(UIAction { [weak self] _ in self?.close() }, for: .touchUpInside)
@@ -189,18 +188,52 @@ final class PhotoNoteViewController: UIViewController {
 
         var shareConfig = UIButton.Configuration.plain()
         shareConfig.image = UIImage(
-            systemName: "square.and.arrow.up",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)
+            systemName: "arrowshape.turn.up.right",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
         )
         shareConfig.baseForegroundColor = Theme.textPrimary
-        shareConfig.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 0)
+        shareConfig.contentInsets = .zero
         shareButton.configuration = shareConfig
         shareButton.accessibilityLabel = "分享"
         shareButton.addAction(UIAction { [weak self] _ in self?.share() }, for: .touchUpInside)
 
-        navigationItem.hidesBackButton = true
-        navigationItem.leftBarButtonItems = [UIBarButtonItem(customView: backButton), UIBarButtonItem(customView: authorControl)]
-        navigationItem.rightBarButtonItems = [UIBarButtonItem(customView: shareButton), UIBarButtonItem(customView: followButton)]
+        topBar.backgroundColor = Theme.notePage
+        topBar.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(topBar)
+        let hairline = UIView()
+        hairline.backgroundColor = Theme.hairline
+        hairline.translatesAutoresizingMaskIntoConstraints = false
+        topBar.addSubview(hairline)
+
+        let row = UIStackView(arrangedSubviews: [backButton, authorControl, UIView(), followButton, shareButton])
+        row.alignment = .center
+        row.setCustomSpacing(12, after: authorControl)
+        row.setCustomSpacing(4, after: followButton)
+        row.translatesAutoresizingMaskIntoConstraints = false
+        topBar.addSubview(row)
+        authorControl.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        followButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        followButton.setContentHuggingPriority(.required, for: .horizontal)
+
+        NSLayoutConstraint.activate([
+            topBar.topAnchor.constraint(equalTo: view.topAnchor),
+            topBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            topBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            row.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            row.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 2),
+            row.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -5),
+            row.heightAnchor.constraint(equalToConstant: 48),
+            row.bottomAnchor.constraint(equalTo: topBar.bottomAnchor),
+            hairline.leadingAnchor.constraint(equalTo: topBar.leadingAnchor),
+            hairline.trailingAnchor.constraint(equalTo: topBar.trailingAnchor),
+            hairline.bottomAnchor.constraint(equalTo: topBar.bottomAnchor),
+            hairline.heightAnchor.constraint(equalToConstant: 0.5),
+            backButton.widthAnchor.constraint(equalToConstant: 40),
+            backButton.heightAnchor.constraint(equalToConstant: 44),
+            shareButton.widthAnchor.constraint(equalToConstant: 44),
+            shareButton.heightAnchor.constraint(equalToConstant: 44),
+            followButton.heightAnchor.constraint(equalToConstant: 28),
+        ])
     }
 
     private func close() {
@@ -251,7 +284,7 @@ final class PhotoNoteViewController: UIViewController {
         let textStack = UIStackView()
         textStack.axis = .vertical
         textStack.alignment = .fill
-        textStack.spacing = 10
+        textStack.spacing = 9
         textStack.isLayoutMarginsRelativeArrangement = true
         textStack.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 14, leading: 16, bottom: 0, trailing: 16)
 
@@ -325,7 +358,7 @@ final class PhotoNoteViewController: UIViewController {
         contentStack.addArrangedSubview(textStack)
 
         NSLayoutConstraint.activate([
-            scrollView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scrollView.topAnchor.constraint(equalTo: topBar.bottomAnchor),
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             contentStack.topAnchor.constraint(equalTo: scrollView.contentLayoutGuide.topAnchor),
@@ -371,7 +404,9 @@ final class PhotoNoteViewController: UIViewController {
         let text = noteText
         let title = noteTitle(postTitle, body: text)
         titleLabel.font = .systemFont(ofSize: 18 * textScale, weight: .semibold)
-        titleLabel.text = title
+        let titleStyle = NSMutableParagraphStyle()
+        titleStyle.lineSpacing = 4
+        titleLabel.attributedText = title.map { NSAttributedString(string: $0, attributes: [.paragraphStyle: titleStyle]) }
         titleLabel.isHidden = title == nil
         renderBody(text)
 
@@ -392,13 +427,15 @@ final class PhotoNoteViewController: UIViewController {
     private func renderBody(_ text: String) {
         bodyLabel.isHidden = text.isEmpty
         guard !text.isEmpty else { return }
-        let link = CommentRowView.commentLinkBlue
+        let link = Theme.noteTopic
         let rich = CommentRichText.make(
             text: text,
             segments: noteSegments(text, emotes: emoteTable),
             font: .systemFont(ofSize: 15.5 * textScale, weight: .regular),
             color: Theme.textPrimary,
             linkColor: link,
+            lineSpacing: 6.5,
+            paragraphSpacing: 6,
             onEmotesLoaded: { [weak self] in
                 guard let self else { return }
                 self.renderBody(self.noteText)
@@ -416,7 +453,7 @@ final class PhotoNoteViewController: UIViewController {
     private func makeTopicChip(_ topic: String) -> UIButton {
         var config = UIButton.Configuration.plain()
         config.title = "#\(topic)"
-        config.baseForegroundColor = PlayerPalette.linkBlue
+        config.baseForegroundColor = Theme.noteTopic
         config.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 4)
         let chip = UIButton(configuration: config)
         chip.addAction(UIAction { [weak self] _ in self?.searchTopic(topic) }, for: .touchUpInside)
@@ -484,7 +521,7 @@ final class PhotoNoteViewController: UIViewController {
     // MARK: - Bars
 
     private func buildBottomBar() {
-        bottomBar.backgroundColor = Theme.canvas
+        bottomBar.backgroundColor = Theme.notePage
         bottomBar.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(bottomBar)
         let hairline = UIView()
@@ -493,8 +530,8 @@ final class PhotoNoteViewController: UIViewController {
         bottomBar.addSubview(hairline)
 
         var pillConfig = UIButton.Configuration.filled()
-        pillConfig.baseBackgroundColor = Theme.well
-        pillConfig.baseForegroundColor = Theme.textTertiary
+        pillConfig.baseBackgroundColor = Theme.noteField
+        pillConfig.baseForegroundColor = Theme.textSecondary
         pillConfig.cornerStyle = .capsule
         pillConfig.image = UIImage(systemName: "pencil", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .regular))
         pillConfig.imagePadding = 6
@@ -515,7 +552,7 @@ final class PhotoNoteViewController: UIViewController {
         let row = UIStackView(arrangedSubviews: [composePill, likeButton, collectButton, commentButton])
         row.axis = .horizontal
         row.alignment = .center
-        row.spacing = 14
+        row.spacing = 16
         row.setCustomSpacing(18, after: composePill)
         row.translatesAutoresizingMaskIntoConstraints = false
         bottomBar.addSubview(row)
@@ -550,7 +587,7 @@ final class PhotoNoteViewController: UIViewController {
             tint: social.collected ? UIColor(hex: 0xFFB800) : Theme.textPrimary,
             count: social.collectCount, label: social.collected ? "取消收藏" : "收藏"
         )
-        commentButton.configure(symbol: "ellipsis.bubble", tint: Theme.textPrimary, count: commentTotal, label: "评论")
+        commentButton.configure(symbol: "ellipsis.message", tint: Theme.textPrimary, count: commentTotal, label: "评论")
 
         let author = noteCard
         followButton.isHidden = author.creatorId.isEmpty && !social.followed
@@ -563,7 +600,7 @@ final class PhotoNoteViewController: UIViewController {
         )
         config.background.strokeWidth = social.followed ? 0 : 1
         config.background.strokeColor = accent
-        config.background.backgroundColor = social.followed ? Theme.well : .clear
+        config.background.backgroundColor = social.followed ? Theme.noteField : .clear
         config.baseForegroundColor = social.followed ? Theme.textSecondary : accent
         followButton.configuration = config
         followButton.accessibilityLabel = social.followed ? "已关注 \(author.author)" : "关注 \(author.author)"
@@ -735,6 +772,17 @@ final class PhotoNoteViewController: UIViewController {
         }
         row.onOpenLink = { [weak self] url in self?.openLink(url) }
 
+        let divider = UIView()
+        divider.backgroundColor = Theme.hairline
+        divider.translatesAutoresizingMaskIntoConstraints = false
+        row.addSubview(divider)
+        NSLayoutConstraint.activate([
+            divider.leadingAnchor.constraint(equalTo: row.footerStack.leadingAnchor),
+            divider.trailingAnchor.constraint(equalTo: row.trailingAnchor),
+            divider.bottomAnchor.constraint(equalTo: row.bottomAnchor),
+            divider.heightAnchor.constraint(equalToConstant: 0.5),
+        ])
+
         for ordered in orderReplyRows(item.replies) {
             let reply = ordered.reply
             var replyContent = CommentContent(reply)
@@ -757,10 +805,10 @@ final class PhotoNoteViewController: UIViewController {
             let remaining = max(0, item.replyCount - item.replies.count)
             var config = UIButton.Configuration.plain()
             config.contentInsets = NSDirectionalEdgeInsets(top: 2, leading: 0, bottom: 2, trailing: 0)
-            config.baseForegroundColor = PlayerPalette.linkBlue
+            config.baseForegroundColor = Theme.textSecondary
             config.showsActivityIndicator = loading
             config.attributedTitle = AttributedString(
-                loading ? "加载中…" : (item.replies.isEmpty && remaining > 0 ? "展开 \(remaining) 条回复" : "展开更多回复"),
+                loading ? "加载中…" : (comments.replyCursor[item.id] == nil && remaining > 0 ? "展开 \(remaining) 条回复" : "展开更多回复"),
                 attributes: AttributeContainer([.font: UIFont.systemFont(ofSize: 13, weight: .medium)])
             )
             let expand = UIButton(configuration: config)
@@ -768,7 +816,16 @@ final class PhotoNoteViewController: UIViewController {
             expand.isEnabled = !loading
             expand.accessibilityIdentifier = "note.comment.\(item.id).more"
             expand.addAction(UIAction { [weak self] _ in self?.loadReplies(for: item.id) }, for: .touchUpInside)
-            row.footerStack.addArrangedSubview(expand)
+            let dash = UIView()
+            dash.backgroundColor = Theme.hairlineStrong
+            let controls = UIStackView(arrangedSubviews: [dash, expand])
+            controls.alignment = .center
+            controls.spacing = 8
+            NSLayoutConstraint.activate([
+                dash.widthAnchor.constraint(equalToConstant: 20),
+                dash.heightAnchor.constraint(equalToConstant: 0.5),
+            ])
+            row.footerStack.addArrangedSubview(controls)
         }
         return row
     }
@@ -862,12 +919,12 @@ final class PhotoNoteViewController: UIViewController {
         composerScrim.addAction(UIAction { [weak self] _ in self?.endCompose() }, for: .touchUpInside)
         view.addSubview(composerScrim)
 
-        composerBar.backgroundColor = Theme.canvas
+        composerBar.backgroundColor = Theme.notePage
         composerBar.isHidden = true
         composerBar.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(composerBar)
 
-        inputField.backgroundColor = Theme.well
+        inputField.backgroundColor = Theme.noteField
         inputField.layer.cornerRadius = 18
         inputField.font = .systemFont(ofSize: 15)
         inputField.textColor = Theme.textPrimary
@@ -1079,7 +1136,7 @@ private final class NoteGalleryView: UIStackView, UICollectionViewDataSource, UI
 
         collectionView.isPagingEnabled = true
         collectionView.showsHorizontalScrollIndicator = false
-        collectionView.backgroundColor = Theme.well
+        collectionView.backgroundColor = Theme.noteField
         collectionView.dataSource = self
         collectionView.delegate = self
         collectionView.register(NotePictureCell.self, forCellWithReuseIdentifier: "picture")
@@ -1101,6 +1158,7 @@ private final class NoteGalleryView: UIStackView, UICollectionViewDataSource, UI
         pageControl.hidesForSinglePage = true
         pageControl.isUserInteractionEnabled = false
         pageControl.accessibilityIdentifier = "note.gallery.dots"
+        pageControl.transform = CGAffineTransform(scaleX: 0.68, y: 0.68)
 
         imageHeight = pager.heightAnchor.constraint(equalToConstant: 300)
         NSLayoutConstraint.activate([
@@ -1204,7 +1262,7 @@ private final class NotePictureCell: UICollectionViewCell {
     }
 }
 
-/// The note's author in the top bar: round 30pt avatar and name; a tap opens their page.
+/// The note's author in the top bar: round 32pt avatar and name; a tap opens their page.
 private final class NoteAuthorControl: UIControl {
     private let avatar = AvatarBadgeView()
     private let nameLabel = UILabel()
@@ -1217,18 +1275,18 @@ private final class NoteAuthorControl: UIControl {
         nameLabel.font = .systemFont(ofSize: 15, weight: .medium)
         nameLabel.textColor = Theme.textPrimary
         nameLabel.lineBreakMode = .byTruncatingTail
+        nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         nameLabel.translatesAutoresizingMaskIntoConstraints = false
         addSubview(nameLabel)
         NSLayoutConstraint.activate([
             avatar.leadingAnchor.constraint(equalTo: leadingAnchor),
             avatar.centerYAnchor.constraint(equalTo: centerYAnchor),
-            avatar.widthAnchor.constraint(equalToConstant: 30),
-            avatar.heightAnchor.constraint(equalToConstant: 30),
+            avatar.widthAnchor.constraint(equalToConstant: 32),
+            avatar.heightAnchor.constraint(equalToConstant: 32),
             nameLabel.leadingAnchor.constraint(equalTo: avatar.trailingAnchor, constant: 8),
             nameLabel.trailingAnchor.constraint(equalTo: trailingAnchor),
             nameLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            nameLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 150),
-            heightAnchor.constraint(equalToConstant: 36),
+            heightAnchor.constraint(equalToConstant: 44),
         ])
     }
 
@@ -1250,12 +1308,12 @@ private final class NoteActionButton: UIButton {
     func configure(symbol: String, tint: UIColor, count: Int, label: String) {
         let countText = NoteSocial.countText(count)
         var config = UIButton.Configuration.plain()
-        config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .regular))
+        config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .regular))
         config.baseForegroundColor = tint
         config.imagePadding = 4
         config.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0)
         config.attributedTitle = AttributedString(countText, attributes: AttributeContainer([
-            .font: Theme.Font.tabularMeta(size: 13, weight: .medium), .foregroundColor: Theme.textPrimary,
+            .font: Theme.Font.tabularMeta(size: 13, weight: .regular), .foregroundColor: Theme.textPrimary,
         ]))
         configuration = config
         accessibilityLabel = label

@@ -48,6 +48,7 @@ struct CommentContent {
         author = reply.author
         avatarURL = reply.avatarURL
         avatarMood = reply.avatarMood
+        isAuthor = reply.isAuthor
         timeText = reply.timeText
         location = reply.location
         replyTo = reply.replyTo
@@ -66,7 +67,7 @@ extension CommentItem {
         CommentReplyItem(
             id: id, author: author, text: text, timeText: timeText,
             avatarURL: avatarURL, avatarMood: avatarMood, replyTo: replyTo, replyToReplyId: replyToReplyId, location: location,
-            likeCount: likeCount, liked: liked, imageURLs: imageURLs, segments: segments, translatable: translatable
+            likeCount: likeCount, liked: liked, isAuthor: isAuthor, imageURLs: imageURLs, segments: segments, translatable: translatable
         )
     }
 }
@@ -215,10 +216,13 @@ enum CommentRichText {
         font: UIFont,
         color: UIColor,
         linkColor: UIColor,
+        lineSpacing: CGFloat = 4,
+        paragraphSpacing: CGFloat = 0,
         onEmotesLoaded: @escaping @MainActor () -> Void
     ) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = 4
+        paragraph.lineSpacing = lineSpacing
+        paragraph.paragraphSpacing = paragraphSpacing
         let base: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: paragraph]
         var link = base
         link[.foregroundColor] = linkColor
@@ -395,6 +399,8 @@ final class CommentRowView: UIView, UIGestureRecognizerDelegate {
         }
     }
     private var compactHeaderLabel: UILabel?
+    /// `▶ name` after the author's own badge; without a badge it ends `compactHeaderLabel`.
+    private var compactReplyToLabel: UILabel?
     private var likedState = false
     private var likeCountState = 0
     private var imageLoaders: [RemoteImageLoader] = []
@@ -444,17 +450,17 @@ final class CommentRowView: UIView, UIGestureRecognizerDelegate {
     func setLiked(_ liked: Bool, count: Int) {
         likedState = liked
         likeCountState = count
-        let iconSize: CGFloat = compact ? 12 : 13
+        let iconSize: CGFloat = compact ? 13 : 14
         let activeRed = UIColor(hex: 0xFE2C55)
-        let ink = liked ? activeRed : Theme.textTertiary.resolvedColor(with: traitCollection)
+        let ink = liked ? activeRed : Theme.textSecondary.resolvedColor(with: traitCollection)
         let attr = NSMutableAttributedString()
         if let heart = UIImage(
             systemName: liked ? "heart.fill" : "heart",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: iconSize, weight: .regular, scale: .small)
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: iconSize, weight: .regular)
         )?.withTintColor(ink, renderingMode: .alwaysOriginal) {
             let attach = NSTextAttachment()
             attach.image = heart
-            attach.bounds = CGRect(x: 0, y: -2, width: iconSize + 0.5, height: iconSize)
+            attach.bounds = CGRect(origin: CGPoint(x: 0, y: -2.5), size: heart.size)
             attr.append(NSAttributedString(attachment: attach))
         }
         if count > 0 {
@@ -547,6 +553,7 @@ final class CommentRowView: UIView, UIGestureRecognizerDelegate {
             font: .systemFont(ofSize: (compact ? 14.5 : 15) * textScale, weight: .regular),
             color: Theme.textPrimary,
             linkColor: Self.commentLinkBlue,
+            lineSpacing: 5,
             onEmotesLoaded: { [weak self] in
                 guard let self else { return }
                 self.renderBody()
@@ -565,6 +572,7 @@ final class CommentRowView: UIView, UIGestureRecognizerDelegate {
                 .foregroundColor: Theme.textSecondary,
             ]
         )
+        let answered = NSMutableAttributedString()
         if !content.replyTo.isEmpty {
             let triInk = Theme.textTertiary.resolvedColor(with: traitCollection)
             if let tri = UIImage(
@@ -574,19 +582,25 @@ final class CommentRowView: UIView, UIGestureRecognizerDelegate {
                 let attach = NSTextAttachment()
                 attach.image = tri
                 attach.bounds = CGRect(x: 0, y: 0.5, width: 7, height: 7.5)
-                nameAttr.append(NSAttributedString(string: "  "))
-                nameAttr.append(NSAttributedString(attachment: attach))
-                nameAttr.append(NSAttributedString(string: "  "))
+                let gap = NSAttributedString(string: "  ", attributes: [.font: UIFont.systemFont(ofSize: 12.5 * textScale, weight: .medium)])
+                if compactReplyToLabel == nil { answered.append(gap) }
+                answered.append(NSAttributedString(attachment: attach))
+                answered.append(gap)
             } else {
-                nameAttr.append(NSAttributedString(string: " ▶ ", attributes: [.foregroundColor: Theme.textTertiary]))
+                answered.append(NSAttributedString(string: " ▶ ", attributes: [.foregroundColor: Theme.textTertiary]))
             }
-            nameAttr.append(NSAttributedString(
+            answered.append(NSAttributedString(
                 string: content.replyTo,
                 attributes: [
                     .font: UIFont.systemFont(ofSize: 12.5 * textScale, weight: .medium),
                     .foregroundColor: Theme.textSecondary,
                 ]
             ))
+        }
+        if let compactReplyToLabel {
+            compactReplyToLabel.attributedText = answered
+        } else {
+            nameAttr.append(answered)
         }
         nameLabel.attributedText = nameAttr
     }
@@ -596,8 +610,21 @@ final class CommentRowView: UIView, UIGestureRecognizerDelegate {
             let nameLabel = UILabel()
             nameLabel.numberOfLines = textScale > 1 ? 0 : 1
             compactHeaderLabel = nameLabel
+            guard content.isAuthor else {
+                refreshCompactHeader()
+                return nameLabel
+            }
+            let badge = PillBadgeView()
+            badge.configure(text: "作者", fill: UIColor(hex: 0xFE2C55), ink: .white, scale: 0.8)
+            let answeredLabel = UILabel()
+            answeredLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            compactReplyToLabel = answeredLabel
             refreshCompactHeader()
-            return nameLabel
+            let row = UIStackView(arrangedSubviews: [nameLabel, badge, answeredLabel, UIView()])
+            row.alignment = .center
+            row.spacing = 4
+            return row
         }
 
         let authorRow = UIStackView()

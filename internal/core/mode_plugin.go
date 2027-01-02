@@ -3861,7 +3861,7 @@ func (p *pluginMode) comment(c plugin.CommentItem) Comment {
 		out.Replies = append(out.Replies, CommentReply{
 			ID: r.ID, Author: r.Author, Avatar: p.e.ImageURL(p.mode, r.Avatar), ReplyTo: r.ReplyTo,
 			Text: r.Text, TimeText: r.TimeText, Location: r.Location, LikeCount: r.LikeCount,
-			Liked: r.Liked, Images: p.proxyImages(r.Images),
+			Liked: r.Liked, IsAuthor: r.IsAuthor, Images: p.proxyImages(r.Images),
 		})
 	}
 	return out
