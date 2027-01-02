@@ -772,17 +772,6 @@ final class PhotoNoteViewController: UIViewController, SystemNavigationBarHiding
         }
         row.onOpenLink = { [weak self] url in self?.openLink(url) }
 
-        let divider = UIView()
-        divider.backgroundColor = Theme.hairline
-        divider.translatesAutoresizingMaskIntoConstraints = false
-        row.addSubview(divider)
-        NSLayoutConstraint.activate([
-            divider.leadingAnchor.constraint(equalTo: row.footerStack.leadingAnchor),
-            divider.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-            divider.bottomAnchor.constraint(equalTo: row.bottomAnchor),
-            divider.heightAnchor.constraint(equalToConstant: 0.5),
-        ])
-
         for ordered in orderReplyRows(item.replies) {
             let reply = ordered.reply
             var replyContent = CommentContent(reply)

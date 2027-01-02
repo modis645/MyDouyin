@@ -447,8 +447,7 @@ private fun CommentsPanel(
                     if (rows.isEmpty()) item(key = "no-comments") {
                         Box(Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) { NoCommentsYet(thread, verify, controller::retry) }
                     }
-                    itemsIndexed(rows, key = { _, row -> row.key }) { i, row ->
-                        if (lead != null && i > 0 && row is CommentRow.Root) PhoneHairlineDivider(Modifier.padding(start = 62.dp, end = 16.dp))
+                    itemsIndexed(rows, key = { _, row -> row.key }) { _, row ->
                         when (row) {
                             is CommentRow.Root -> RootCommentRow(
                                 comment = row.comment,
