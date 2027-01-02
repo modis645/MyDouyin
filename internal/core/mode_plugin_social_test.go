@@ -241,6 +241,9 @@ func (f *socialNotes) Detail(_ context.Context, id string) (plugin.WorkDetail, e
 		Description: "第一行\n\n第二行",
 		Social:      &s,
 	}
+	if id == "v1" {
+		det.Variants = []plugin.SeasonVariant{{ID: "video", Title: "视频", Remarks: "1080P"}} // as MyXHS 0.2.16 did
+	}
 	if id == "n1" {
 		det.Card.ContentKind = plugin.ContentKindGallery
 		det.Images = []plugin.GalleryImage{{URL: "https://cdn.example/a.jpg", Width: 1080, Height: 1440}, {URL: "https://cdn.example/b.jpg"}}
@@ -419,6 +422,10 @@ func TestPluginNoteDetailAndPlayCarrySocialState(t *testing.T) {
 	var video Detail
 	if st := call(t, c, "GET", "/api/v1/modes/notes_test/detail?id=v1", nil, &video); st != http.StatusOK || video.PostBody != nil {
 		t.Fatalf("video note detail status=%d postBody=%+v", st, video.PostBody)
+	}
+
+	if len(video.Related) != 0 {
+		t.Fatalf("a video note lists its own quality as another work: %+v", video.Related)
 	}
 
 	var sess PlaySession

@@ -164,7 +164,6 @@ export interface WorkDetail {
   total_episode_count?: number;
   episode_progress_text?: string;
   images?: GalleryImage[];
-  variants?: Array<{ id: string; title: string; remarks?: string }>;
   social?: NoteSocial;
 }
 
@@ -2542,7 +2541,6 @@ export async function detail(variantID: string): Promise<WorkDetail> {
     } else if (videoSlides.length > 1) {
       out.episode_progress_text = `${videoSlides.length} 个视频`;
     }
-    out.variants = [{ id: "video", title: "视频", remarks: "原画" }];
   }
 
   return out;

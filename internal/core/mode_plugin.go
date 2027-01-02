@@ -1313,9 +1313,15 @@ func (p *pluginMode) Detail(ctx context.Context, q DetailQuery) (Detail, error) 
 		year = strconv.Itoa(det.Card.Year)
 	}
 
+	variants := det.Variants
+	if p.isSocialFeedLayout() {
+		// A post has no other seasons: installed note plugins named the video's own quality here,
+		// which the phones listed as a 同系列 card that opened nothing.
+		variants = nil
+	}
 	relAspect := p.cardAspect(det.Card.ContentKind)
-	related := make([]MediaCard, 0, len(det.Variants))
-	for _, v := range det.Variants {
+	related := make([]MediaCard, 0, len(variants))
+	for _, v := range variants {
 		if v.ID == "" || v.ID == det.Card.ID {
 			continue
 		}

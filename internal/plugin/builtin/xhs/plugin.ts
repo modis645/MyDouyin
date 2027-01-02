@@ -107,7 +107,6 @@ export interface WorkDetail {
   total_episode_count?: number;
   episode_progress_text?: string;
   images?: GalleryImage[];
-  variants?: Array<{ id: string; title: string; remarks?: string }>;
   social?: NoteSocial;
 }
 
@@ -942,8 +941,6 @@ export async function detail(workID: string): Promise<WorkDetail> {
       const ss = dur % 60;
       detail.episode_progress_text = `${mm}:${String(ss).padStart(2, "0")}`;
     }
-    const vlines = videoStreamLines(nc);
-    detail.variants = [{ id: "video", title: "视频", remarks: vlines[0]?.label || "原画" }];
   } else {
     detail.images = imageListOf(nc);
     if (!detail.images.length) {

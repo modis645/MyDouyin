@@ -164,7 +164,6 @@ export interface WorkDetail {
   current_episode_count?: number;
   total_episode_count?: number;
   episode_progress_text?: string;
-  variants?: Array<{ id: string; title: string; remarks?: string }>;
   social?: NoteSocial;
 }
 
@@ -944,13 +943,6 @@ export async function detail(variantID: string): Promise<WorkDetail> {
     out.current_episode_count = 1;
     out.total_episode_count = 1;
     out.episode_progress_text = tweet.isGif ? "GIF" : formatDurationMs(tweet.durationMs) || undefined;
-    out.variants = [
-      {
-        id: "video",
-        title: tweet.isGif ? "GIF" : "视频",
-        remarks: tweet.videoVariants[0]?.label || "原画",
-      },
-    ];
   } else {
     out.images = tweet.photos.map((p) => ({
       url: p.url,
