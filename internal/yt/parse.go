@@ -820,6 +820,9 @@ func parseCaptions(playerResp map[string]any) []SubtitleTrack {
 		if base == "" || lang == "" {
 			continue
 		}
+		if strings.HasPrefix(base, "/") { // as MWEB gives it (#2110)
+			base = defaultBaseURL + base
+		}
 		name := textOf(m["name"])
 		if name == "" {
 			name = lang
