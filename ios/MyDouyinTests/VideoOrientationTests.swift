@@ -54,18 +54,21 @@ final class VideoOrientationTests: XCTestCase {
         }
     }
 
-    @MainActor func testEmbeddedFeedOrientationDoesNotLeakIntoBrowsing() throws {
+    @MainActor func testEmbeddedFeedOrientationDoesNotLeakIntoBrowsing() async throws {
         let harness = try DouyinHarness()
         let shell = MainShellController(store: harness.store, router: harness.router)
-        shell.loadViewIfNeeded()
+        let window = harness.show(shell)
+        putOnScreen(window)
+        defer { window.isHidden = true; window.rootViewController = nil; MockURLProtocol.reset() }
         XCTAssertEqual(shell.supportedInterfaceOrientations, .portrait)
         shell.setEmbeddedFeedLandscape(true)
         XCTAssertEqual(shell.supportedInterfaceOrientations, .landscapeRight)
-        shell.setEmbeddedFeedLandscape(false)
-        XCTAssertEqual(shell.supportedInterfaceOrientations, .portrait)
-        shell.setEmbeddedFeedLandscape(true)
+        await waitFor("the window on its side", in: window) { PlayerScreenTurn.isLandscape(shell.view.bounds.size) }
+        XCTAssertFalse(shell.view.shown(UITabBar.self).isEmpty, "a large phone keeps its tabs")
+        await saveScreen(window, "2105-shell")
         shell.setImmersiveDarkChrome(false)
         XCTAssertEqual(shell.supportedInterfaceOrientations, .portrait)
+        await waitFor("the window upright", in: window) { !PlayerScreenTurn.isLandscape(shell.view.bounds.size) }
     }
 
     @MainActor func testShortFeedScreenTurnImmediatelyFollowsLock() async throws {
@@ -85,6 +88,54 @@ final class VideoOrientationTests: XCTestCase {
         XCTAssertTrue(row.arrangedSubviews.indices.contains(i + 1) && row.arrangedSubviews[i + 1] === turn)
         XCTAssertEqual(turn.accessibilityLabel, "横屏")
         XCTAssertNotNil(turn.configuration?.image)
+    }
+
+    /// What #2105's key has beside it: a live room's top bar, a note with only its text, 清屏, a narrow live header.
+    @MainActor func testScreenTurnKeepsClearOfWhatIsAroundIt() async throws {
+        let harness = try DouyinHarness()
+        let xhs = ModeID(rawValue: "xhs")
+        ModeRegistry.shared.update(plugins: [CoreModeInfo(
+            id: xhs, name: "MyXHS", label: "小红书", group: "video_community", accentColor: "#FF2442", ready: true,
+            capabilities: ["home"], isPlugin: true, layout: "waterfall"
+        )]) { _ in nil }
+        defer { MockURLProtocol.reset(); ModeRegistry.shared.reset() }
+        func card(_ source: ModeID, live: Bool = false) -> MediaCard {
+            harness.repository.card(CoreMediaCard(source: source, id: "c", title: "video", author: "author", aspect: "9:16", isLive: live, isVertical: true))
+        }
+        func shown(_ id: String, in root: UIView) -> UIButton? { root.shown(UIButton.self).first { $0.accessibilityIdentifier == id } }
+        func open(_ vc: UIViewController, _ size: CGSize) async {
+            let window = harness.show(vc)
+            window.frame = CGRect(origin: .zero, size: size)
+            window.layoutIfNeeded()
+            try? await Task.sleepCompat(seconds: 0.3)
+            window.layoutIfNeeded()
+        }
+        let upright = CGSize(width: 375, height: 667), sideways = CGSize(width: 667, height: 375)
+
+        for (embedded, size) in [(false, upright), (false, sideways), (true, upright), (true, sideways)] {
+            let feed = ShortFeedViewController(items: [card(.tiktok, live: true)], embedded: embedded, store: harness.store, router: harness.router)
+            await open(feed, size)
+            let turn = try XCTUnwrap(shown("shortFeed.screenTurn", in: feed.view))
+            let close = try XCTUnwrap(feed.view.shown(UIButton.self).first { $0.accessibilityLabel == (embedded ? "清屏" : "退出直播间") })
+            XCTAssertGreaterThan(feed.view.convert(turn.bounds, from: turn).minY, feed.view.convert(close.bounds, from: close).maxY)
+            await saveShot(feed.view, "2105-live-\(embedded)-\(Int(size.width))")
+        }
+
+        let note = ShortFeedViewController(items: [card(xhs)], store: harness.store, router: harness.router)
+        await open(note, upright)
+        XCTAssertNil(shown("shortFeed.screenTurn", in: note.view), "behind 分享")
+        await open(note, sideways)
+        XCTAssertNotNil(shown("shortFeed.screenTurn", in: note.view))
+        note.setCleanScreen(true)
+        XCTAssertNil(shown("shortFeed.screenTurn", in: note.view), "清屏 takes it too")
+
+        let live = LongPlayerViewController(card: card(.live, live: true), episodeIndex: 0, multiLive: false, store: harness.store, router: harness.router)
+        await open(live, upright)
+        let turn = try XCTUnwrap(shown("longPlayer.screenTurn", in: live.view))
+        let bar = try XCTUnwrap(turn.superview as? UIStackView)
+        let needed = bar.arrangedSubviews.filter { !$0.isHidden }.map { $0.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width }
+        XCTAssertLessThanOrEqual(needed.reduce(0, +) + bar.spacing * CGFloat(needed.count - 1), bar.bounds.width, "\(needed)")
+        await saveShot(live.view, "2105-long-live")
     }
 
     @MainActor func testTurnGlyphReflectsCurrentScreenDirection() {

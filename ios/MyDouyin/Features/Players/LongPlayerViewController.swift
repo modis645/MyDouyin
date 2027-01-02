@@ -743,9 +743,10 @@ final class LongPlayerViewController: UIViewController {
     @objc private func didTapScreenTurn() {
         guard !isScreenLocked else { return }
         let landscape = !PlayerScreenTurn.isLandscape(view.bounds.size)
-        let previousFullscreen = fillsScreen
-        if fillsScreen { setFillsScreen(false) }
-        PlayerScreenTurn.request(from: self, landscape: landscape) { [weak self] in
+        // A phone on its side is full screen anyway; an iPad stays full screen as it turns.
+        let previousFullscreen = fillsScreen && traitCollection.userInterfaceIdiom == .phone
+        if previousFullscreen { setFillsScreen(false) }
+        turnWindow(to: landscape ? .landscapeRight : .portrait) { [weak self] in
             guard let self else { return }
             if previousFullscreen { self.setFillsScreen(true) }
             ToastPresenter.show("当前窗口不支持切换屏幕方向", in: self)
@@ -2009,7 +2010,7 @@ final class LongPlayerViewController: UIViewController {
         )
         fullscreenButton.configuration = fsCfg
         fullscreenButton.accessibilityLabel = fullscreen ? "退出全屏" : "全屏"
-        PlayerScreenTurn.update(screenTurnButton, landscape: PlayerScreenTurn.isLandscape(size))
+        PlayerScreenTurn.update(screenTurnButton, landscape: PlayerScreenTurn.isLandscape(size), compact: isLiveMode && !wideControls)
         screenTurnButton.isHidden = traitCollection.userInterfaceIdiom == .mac
 
         stageTitleLabel.isHidden = !fullscreen && mode != .landscapeSplit

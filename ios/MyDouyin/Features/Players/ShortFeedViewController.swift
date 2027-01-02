@@ -51,21 +51,6 @@ enum PlayerScreenTurn {
         button.configuration = cfg
         button.accessibilityLabel = title
     }
-
-    static func request(from controller: UIViewController, landscape: Bool, onFailure: @escaping @MainActor () -> Void) {
-        guard let scene = controller.viewIfLoaded?.window?.windowScene else { return }
-        let mask: UIInterfaceOrientationMask = landscape ? .landscapeRight : .portrait
-        if #available(iOS 16.0, *) {
-            controller.setNeedsUpdateOfSupportedInterfaceOrientations()
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { _ in
-                Task { @MainActor in onFailure() }
-            }
-        } else {
-            let target: UIInterfaceOrientation = landscape ? .landscapeRight : .portrait
-            UIDevice.current.setValue(target.rawValue, forKey: "orientation")
-            UIViewController.attemptRotationToDeviceOrientation()
-        }
-    }
 }
 
 @MainActor
@@ -240,6 +225,8 @@ final class ShortFeedViewController: UIViewController {
     private let exitCleanScreenButton = ShortFeedSmallButton(type: .system)
     private let screenTurnButton = UIButton(type: .system)
     private var screenTurnFloatingConstraints: [NSLayoutConstraint] = []
+    private var screenTurnTop: NSLayoutConstraint!
+    private var screenTurnHeight: NSLayoutConstraint!
     private var exitCleanScreenBottomConstraint: NSLayoutConstraint!
     private var hideCleanScreenControls: DispatchWorkItem?
 
@@ -706,21 +693,19 @@ final class ShortFeedViewController: UIViewController {
         updateScreenTurnButton()
     }
 
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        traitCollection.userInterfaceIdiom == .phone ? .allButUpsideDown : .all
-    }
-
     private func setupScreenTurnButton() {
         PlayerScreenTurn.configure(screenTurnButton, identifier: "shortFeed.screenTurn")
         screenTurnButton.translatesAutoresizingMaskIntoConstraints = false
         screenTurnButton.addTarget(self, action: #selector(didTapScreenTurn), for: .touchUpInside)
         view.addSubview(screenTurnButton)
+        screenTurnTop = screenTurnButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor)
         screenTurnFloatingConstraints = [
-            screenTurnButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 58),
+            screenTurnTop,
             screenTurnButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
         ]
         NSLayoutConstraint.activate(screenTurnFloatingConstraints)
-        screenTurnButton.heightAnchor.constraint(equalToConstant: 32).isActive = true
+        screenTurnHeight = screenTurnButton.heightAnchor.constraint(equalToConstant: 32)
+        screenTurnHeight.isActive = true
         updateScreenTurnButton()
     }
 
@@ -749,13 +734,19 @@ final class ShortFeedViewController: UIViewController {
         let video = currentPageCard.map { !$0.isPhotoPost } ?? false
         let cell = preferredCell ?? activeCell
         // Dramas already have their own turn action. Preserve it without adding a second visible control.
-        let nativeTurn = !forceFloating && !isCleanScreen && !isDramaControlsHidden && cell?.showsNativeScreenTurn == true
-        let row = forceFloating || isCleanScreen || isDramaControlsHidden || isScreenLocked || nativeTurn
-            ? nil : cell?.screenTurnHost
+        let nativeTurn = !forceFloating && cell?.showsNativeScreenTurn == true
+        let row = forceFloating || nativeTurn ? nil : cell?.screenTurnHost
         moveScreenTurnButton(to: row)
+        screenTurnHeight.constant = row == nil ? 32 : 26 // as the row's other pills
+        screenTurnButton.layer.cornerRadius = screenTurnHeight.constant / 2
+        // Under a live room's top bar, which takes 44 for a screen with no inset (`updateOverlayInsets`).
+        let live = currentPageCard?.isLive == true
+        screenTurnTop.constant = live ? (view.safeAreaInsets.top > 0 ? 0 : 44) + (embedded ? 50 : 6) + 52 : 58
         PlayerScreenTurn.update(screenTurnButton, landscape: landscape, compact: row != nil)
+        // Upright, a note's is behind 分享 with its 锁定屏幕; turned, it has to be in sight.
+        let note = currentPageCard?.source.isWaterfallLayout == true
         screenTurnButton.isHidden = traitCollection.userInterfaceIdiom == .mac || isScreenLocked || nativeTurn
-            || (!landscape && (!video || isListening || isCleanScreen || isDramaControlsHidden))
+            || isCleanScreen || isDramaControlsHidden || (!landscape && (!video || isListening || note))
     }
 
     @objc private func didTapScreenTurn() {
@@ -765,7 +756,7 @@ final class ShortFeedViewController: UIViewController {
            traitCollection.userInterfaceIdiom == .phone {
             shell.setEmbeddedFeedLandscape(landscape)
         } else {
-            PlayerScreenTurn.request(from: self, landscape: landscape) { [weak self] in
+            turnWindow(to: landscape ? .landscapeRight : .portrait) { [weak self] in
                 guard let self else { return }
                 ToastPresenter.show("当前窗口不支持切换屏幕方向", in: self)
             }
@@ -2122,10 +2113,8 @@ final class ShortFeedViewController: UIViewController {
 
     /// 横屏 / 竖屏 of a drama (#2063). The tabs stay upright on a phone, so 刷剧's goes on in the full-screen player.
     private func turnDrama(_ page: PageItem) {
-        guard embedded else {
-            let upright = view.window?.windowScene?.interfaceOrientation.isLandscape == true
-            return turnWindow(to: upright ? .portrait : .landscape) { [weak self] in ToastPresenter.show("现在不能旋转屏幕", in: self) }
-        }
+        // 刷剧 itself is sideways where 抖音 was turned before the switch to 红果.
+        guard embedded, !PlayerScreenTurn.isLandscape(view.bounds.size) else { return didTapScreenTurn() }
         withDetail(for: page.card) { [weak self, store, router] detail in
             guard let self, self.isVisible else { return }
             let player = ShortFeedViewController(
@@ -2498,6 +2487,10 @@ final class ShortFeedViewController: UIViewController {
         }
 
         if card.source.isWaterfallLayout {
+            if !card.isPhotoPost, traitCollection.userInterfaceIdiom != .mac {
+                let title = PlayerScreenTurn.isLandscape(view.bounds.size) ? "竖屏" : "横屏"
+                sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in self?.didTapScreenTurn() })
+            }
             sheet.addAction(UIAlertAction(title: "锁定屏幕", style: .default) { [weak self] _ in self?.lockScreen() })
         }
         if !card.isLive && !store.usesMockData {

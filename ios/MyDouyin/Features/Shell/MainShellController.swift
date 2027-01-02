@@ -175,7 +175,7 @@ final class MainShellController: UIViewController {
         guard traitCollection.userInterfaceIdiom == .phone, embeddedFeedLandscape != landscape else { return }
         let previous = embeddedFeedLandscape
         embeddedFeedLandscape = landscape
-        PlayerScreenTurn.request(from: self, landscape: landscape) { [weak self] in
+        turnWindow(to: landscape ? .landscapeRight : .portrait) { [weak self] in
             guard let self else { return }
             self.embeddedFeedLandscape = previous
             if #available(iOS 16.0, *) { self.setNeedsUpdateOfSupportedInterfaceOrientations() }
@@ -189,7 +189,7 @@ final class MainShellController: UIViewController {
         if #available(iOS 16.0, *) { setNeedsUpdateOfSupportedInterfaceOrientations() }
         // A full-screen player owns its own orientation while presented.
         if presentedViewController == nil {
-            PlayerScreenTurn.request(from: self, landscape: false) {}
+            turnWindow(to: .portrait) {}
         }
     }
 
@@ -1081,7 +1081,8 @@ final class MainShellController: UIViewController {
     // MARK: - Adaptive Compact / Regular Switching
 
     private func updateAdaptiveLayout(force: Bool) {
-        let shouldBeRegular = traitCollection.userInterfaceIdiom != .phone && traitCollection.horizontalSizeClass == .regular
+        // A large phone on its side is regular across but compact down, and keeps its tabs.
+        let shouldBeRegular = traitCollection.horizontalSizeClass == .regular && traitCollection.verticalSizeClass == .regular
         if !force, isRegularLayout == shouldBeRegular {
             return
         }
