@@ -113,6 +113,12 @@ func cctvFixtureServer(t *testing.T, epgBroken *atomic.Bool) *httptest.Server {
 			_, _ = w.Write(tinyPNG())
 			return
 
+		case strings.HasSuffix(path, ".ts"):
+			level := byte(40)
+			if strings.HasSuffix(path, "cctv13_1_fhd.m3u8.ts") {
+				level = 30
+			}
+			w.Write([]byte{0, 0, 1, 0x67, 0x64, 2, level})
 		case strings.HasPrefix(path, "/cdn/"):
 			rest := strings.TrimPrefix(path, "/cdn/")
 			parts := strings.SplitN(rest, "/", 2)
@@ -125,7 +131,7 @@ func cctvFixtureServer(t *testing.T, epgBroken *atomic.Bool) *httptest.Server {
 			// Variant media playlists: cdrmld<slug>_1_<q>.m3u8
 			if strings.HasSuffix(file, ".m3u8") && !strings.HasSuffix(file, "_1/index.m3u8") {
 				w.Header().Set("Content-Type", "application/x-mpegURL")
-				_, _ = w.Write([]byte("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:10\n#EXTINF:10.0,\nseg0.ts\n"))
+				fmt.Fprintf(w, "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:10.0,\n%s.ts\n", path)
 				return
 			}
 			if !strings.HasSuffix(file, "_1/index.m3u8") {
@@ -400,6 +406,9 @@ func TestCCTVPluginSeedInstallBrowseAndResolve(t *testing.T) {
 	}
 	if !stream.IsLiveStream() || stream.URLKind != "live_hls" {
 		t.Fatalf("unexpected stream flags: %+v", stream)
+	}
+	if low, err := inst.ResolvePlayable(ctx, "cctv13", ""); err != nil || !strings.HasSuffix(low.StreamURL, "_td.m3u8") {
+		t.Fatalf("low-resolution top rendition: %q, %v", low.StreamURL, err)
 	}
 	wantMaster := srv.URL + "/cdn/txy/ldncctvwbcd/cdrmldcctv1_1/index.m3u8"
 	if !strings.HasSuffix(stream.StreamURL, "_fhd.m3u8") {

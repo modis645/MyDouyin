@@ -2267,6 +2267,7 @@ interface MasterProbeResult {
   cdn: CdnDef;
   masterUrl: string;
   variants: PlaylistVariant[];
+  firstSegment?: string;
   ok: boolean;
 }
 
@@ -2317,6 +2318,41 @@ function isValidPlaylistBody(body: string): boolean {
   return !!body && body.includes("#EXTM3U");
 }
 
+function firstSegment(body: string, playlist: string): string | undefined {
+  const path = body.split(/\r?\n/).map(s => s.trim()).find(s => s && !s.startsWith("#"));
+  return path ? new URL(path, playlist).toString() : undefined;
+}
+
+// An AVC level below 3.1 cannot carry even 720p. Some 1080p playlists
+// serve the mobile encode while the next rendition still carries HD (#2090).
+async function avcLevel(segment: string): Promise<number | undefined> {
+  const resp = await fetchWithTimeout(segment, {
+    headers: { "User-Agent": USER_AGENT, Referer: "https://tv.cctv.com/", Range: "bytes=0-4095" },
+  }, 1200);
+  if (!resp.ok) return;
+  const b = new Uint8Array(await resp.arrayBuffer());
+  for (let i = 0; i + 6 < b.length; i++) {
+    if (!b[i] && !b[i+1] && b[i+2] === 1 && b[i+3] === 0x67) return b[i+6];
+  }
+}
+
+async function preferWorkingHD(primary: MasterProbeResult): Promise<boolean> {
+  const [top, next] = primary.variants;
+  if (!primary.firstSegment || top.height !== 1080 || next?.height !== 720) return false;
+  try {
+    const level = await avcLevel(primary.firstSegment);
+    if (!level || level >= 31) return false;
+    const resp = await fetchWithTimeout(next.url, {
+      headers: { "User-Agent": USER_AGENT, Referer: "https://tv.cctv.com/" },
+    }, 1200);
+    if (!resp.ok) return false;
+    const segment = firstSegment(await resp.text(), next.url);
+    return !!segment && (await avcLevel(segment) ?? 0) >= 31;
+  } catch {
+    return false;
+  }
+}
+
 async function probeMaster(cdn: CdnDef, slug: string, vdn?: CntvVdnTarget | null): Promise<MasterProbeResult> {
   const url = masterURL(cdn, slug, vdn);
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -2336,9 +2372,8 @@ async function probeMaster(cdn: CdnDef, slug: string, vdn?: CntvVdnTarget | null
       const body = await resp.text();
       if (!isValidPlaylistBody(body)) continue;
       const variants = parseMasterPlaylist(body, url);
-      // In production, verify the top media sub-playlist is actually live (#EXTINF) so
-      // stale CDN edge masters pointing to 404 sub-playlists are never chosen first.
-      if (!isTestFixture() && variants.length > 0) {
+      let segment: string | undefined;
+      if (variants.length > 0) {
         const subResp = await fetchWithTimeout(
           variants[0].url,
           {
@@ -2353,8 +2388,9 @@ async function probeMaster(cdn: CdnDef, slug: string, vdn?: CntvVdnTarget | null
         if (!subResp.ok) continue;
         const subBody = await subResp.text();
         if (!subBody.includes("#EXTINF")) continue;
+        segment = firstSegment(subBody, variants[0].url);
       }
-      return { cdn, masterUrl: url, variants, ok: true };
+      return { cdn, masterUrl: url, variants, firstSegment: segment, ok: true };
     } catch {
       // 重试一次后放弃该 CDN。
     }
@@ -2440,10 +2476,11 @@ async function buildChannelLines(ch: ChannelDef): Promise<BuiltLines> {
   };
   const weightAt = (idx: number) => Math.max(10, 100 - idx * 8);
 
-  // 默认播放最高码率，画质菜单仍可切回自适应。
-  for (let vi = 0; vi < Math.min(2, primary.variants.length); vi++) {
+  const prefer720 = await preferWorkingHD(primary);
+  for (const vi of prefer720 ? [1, 0] : [0, 1]) {
     const v = primary.variants[vi];
-    const ql = variantQualityLabel(v, vi);
+    if (!v) continue;
+    const ql = prefer720 && vi === 0 ? "标称 1080P（实际低清）" : variantQualityLabel(v, vi);
     pushLine({
       id: `cdn-${primary.cdn.id}-v${vi}`,
       provider_id: `cdn-${primary.cdn.id}-v${vi}`,
