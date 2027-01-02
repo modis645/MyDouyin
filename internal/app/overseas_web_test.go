@@ -174,3 +174,46 @@ func TestOverseasSessionSwitch(t *testing.T) {
 	overseasCookies = readJar
 	apply("http://127.0.0.1:7891", proxySession)
 }
+
+// #2114: WebView2 cannot delete the partitioned cookies a page left. That does
+// not keep TikTok and YouTube from opening, signed in as they were.
+func TestOverseasCookieThatStaysDoesNotBlock2114(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "APPDATA"} {
+		t.Setenv(name, dir)
+	}
+	proxySession := mygo.NewEphemeralSession()
+	read, set, del := overseasCookies, setOverseasCookie, deleteOverseasCookie
+	defer func() { overseasCookies, setOverseasCookie, deleteOverseasCookie = read, set, del }()
+	overseasCookies = func(s *mygo.Session, site string) ([]mygo.Cookie, error) {
+		if s == proxySession {
+			return []mygo.Cookie{{Name: "YSC", Domain: "." + site}, {Name: "parted", Domain: "." + site}}, nil
+		}
+		return []mygo.Cookie{{Name: "login", Domain: "." + site}}, nil
+	}
+	deleteOverseasCookie = func(_ mygo.CookiesModule, c mygo.Cookie) error {
+		if c.Name == "YSC" {
+			t.Error("waited for a visitor cookie to go")
+		}
+		return errors.New("mygo: cookies: the cookie is still there")
+	}
+	copied := map[string]bool{}
+	setOverseasCookie = func(_ mygo.CookiesModule, c mygo.Cookie) error {
+		copied[c.Domain] = true
+		return nil
+	}
+	bridge, err := newWebProxy(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bridge.close()
+	a := &app{}
+	a.overseas.session, a.overseas.bridge = proxySession, bridge
+	if err := a.applyProxySetting("http://127.0.0.1:7890"); err != nil {
+		t.Fatal(err)
+	}
+	opts, err := a.overseas.pageOptions()
+	if err != nil || opts.Session != proxySession || !copied[".tiktok.com"] || !copied[".youtube.com"] {
+		t.Fatalf("session %v, copied %v, %v", opts.Session, copied, err)
+	}
+}

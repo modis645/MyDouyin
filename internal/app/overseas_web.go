@@ -155,6 +155,14 @@ func writeWebCookies(s *mygo.Session, cs []mygo.Cookie) error {
 	return first
 }
 
+// youtubeVisitorCookies are the partitioned cookies youtube.com gives every
+// visitor. They are no part of a sign-in, and WebView2's cookie manager lists
+// but cannot delete them: mygo waits 2 s for each, then fails (#2114).
+var youtubeVisitorCookies = map[string]bool{
+	"YSC": true, "VISITOR_INFO1_LIVE": true, "VISITOR_PRIVACY_METADATA": true,
+	"__Secure-YNID": true, "__Secure-ROLLOUT_TOKEN": true,
+}
+
 func copyWebCookies(src, dst *mygo.Session, site string) error {
 	cs, err := overseasCookies(src, site)
 	if err != nil {
@@ -173,8 +181,17 @@ func copyWebCookies(src, dst *mygo.Session, site string) error {
 			}
 		}
 		// A previous run may have logged out while the proxy was off.
-		if err := clearWebCookies(dst, site); err != nil {
+		stale, err := overseasCookies(dst, site)
+		if err != nil {
 			return err
+		}
+		for _, ck := range stale {
+			if youtubeVisitorCookies[ck.Name] {
+				continue
+			}
+			if err := deleteOverseasCookie(dst.Cookies, ck); err != nil {
+				log.Printf("%s: %s stays in the proxy session: %v", site, ck.Name, err)
+			}
 		}
 	}
 	return writeWebCookies(dst, cs)

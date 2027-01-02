@@ -1,0 +1,74 @@
+--- a/internal/windows/cookies.go
++++ b/internal/windows/cookies.go
+@@ -3,6 +3,7 @@
+ package windows
+ 
+ import (
++	"encoding/json"
+ 	"errors"
+ 	"fmt"
+ 	"math"
+@@ -588,12 +589,61 @@
+ 				r.finish(nil, hresultError("cookies: DeleteCookiesWithDomainAndPath", hr))
+ 				return
+ 			}
+-			r.settle(false, func(s storedCookie) bool { return old[s] }, time.Now().Add(cookieSettleTime),
+-				"the cookie is still there")
++			r.deletePartitioned(key, func() {
++				r.settle(false, func(s storedCookie) bool { return old[s] }, time.Now().Add(cookieSettleTime),
++					"the cookie is still there")
++			})
+ 		})
++	})
++}
++
++// deletePartitioned deletes the partitioned cookies (CHIPS) of key, then
++// runs then. GetCookies lists them, but the cookie manager deletes only
++// unpartitioned ones: a cookie's partition is known to DevTools alone.
++func (r *cookieRequest) deletePartitioned(key platform.CookieKey, then func()) {
++	r.devtools("Network.getAllCookies", "{}", func(answer string) {
++		var all struct {
++			Cookies []struct {
++				Name, Domain, Path string
++				PartitionKey       json.RawMessage
++			}
++		}
++		if err := json.Unmarshal([]byte(answer), &all); err != nil {
++			r.finish(nil, fmt.Errorf("mygo: cookies: Network.getAllCookies: %w", err))
++			return
++		}
++		next := then
++		for _, c := range all.Cookies {
++			if len(c.PartitionKey) == 0 || key != (platform.CookieKey{Name: c.Name, Domain: strings.ToLower(c.Domain), Path: c.Path}) {
++				continue
++			}
++			params, _ := json.Marshal(map[string]any{"name": c.Name, "domain": c.Domain, "path": c.Path, "partitionKey": c.PartitionKey})
++			after := next
++			next = func() { r.devtools("Network.deleteCookies", string(params), func(string) { after() }) }
++		}
++		next()
+ 	})
+ }
+ 
++// devtools calls a DevTools method on the request's web view.
++func (r *cookieRequest) devtools(method, params string, then func(answer string)) {
++	hr := withHandler(func(hr, answer uintptr) {
++		if r.finished {
++			return
++		}
++		if failed(hr) {
++			r.finish(nil, devtoolsFailure(method, wstr(answer), hresultError("cookies: "+method, hr)))
++			return
++		}
++		then(wstr(answer))
++	}, func(h uintptr) uintptr {
++		return comCall(r.webview, wvCallDevToolsProtocolMethod, uintptr(unsafe.Pointer(u16(method))), uintptr(unsafe.Pointer(u16(params))), h)
++	})
++	if failed(hr) {
++		r.finish(nil, hresultError("cookies: "+method, hr))
++	}
++}
++
+ // ClearCookies deletes every cookie of the profile: those there now must
+ // go, pages may set new ones meanwhile.
+ func (a appController) ClearCookies(store platform.DataStore, done func(error)) {
