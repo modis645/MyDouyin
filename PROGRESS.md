@@ -1,5 +1,18 @@
 # PROGRESS
 
+## 桌面端 Wave 1：TikTok 打不开、YouTube 字幕、B 站合集弹窗、红果红点（2027-01-02）
+
+- **TikTok / YouTube 打不开（#2114，Windows + 代理）**：YouTube 网页会种分区 cookie（CHIPS），WebView2 的 cookie 接口能列出却删不掉，mygo 每个等 2 秒后报 `the cookie is still there`。应用每次启动把登录同步进代理会话前要先清旧 cookie，一个删不掉就整体失败，TikTok 也跟着打不开。现在跳过 YouTube 的访客 cookie，其余删不掉的记日志后继续。
+  - 依赖侧的根治补丁在 `scripts/mygo-2114-partitioned-cookies.patch`（改用 DevTools 带 partitionKey 删除），**还没有合进 mygo fork**。合入并升级 go.mod 后可以删掉 `youtubeVisitorCookies`。
+- **YouTube「无法获取字幕内容」（#2110）**：桌面端用 MWEB 取流，它给的字幕地址没有域名，请求直接失败，只能靠 iOS 接口兜底；iOS 也被要求登录时就没有字幕。现在解析时补上域名。
+- **B 站合集重排询问（#2124）**：实测热门里的 71 个合集，原来 49 个会弹，大多只有一两集位置不对。现在来回跳的超过四分之一才问（18 个）；答案存 `bili-season-orders.json`，重启后不再问；「设置 → 哔哩哔哩」可关。
+- **红果新季红点反复（#2120）**：追了同一部剧的几季时，只有已查到新季的那几季被标为已读，其余的排在后面批次，查到后又亮。现在任一季看过就算看过，安卓和 iOS 用的内核同样修正。「检查更新」改为查完整个追剧列表（最多 25 秒，没查完会说还剩几部），后台仍是每 15 分钟 10 部。
+- **已知局限**：
+  - TikTok 没有用真实账号在 Windows 上登录验证；YouTube 字幕没有用登录账号验证。
+  - 在 mygo 补丁合入前，退出 YouTube 账号时清 cookie 仍会每个多等 2 秒（在后台，不卡界面），访客 cookie 会留下。
+  - 倒序合集不再询问，要按时间正序连播需在「选集」里点一次「按发布时间」。
+  - 免费翻译偶尔漏掉一批，那几行只显示原文。
+
 ## ChromeOS 调亮度、弹幕描边、分平台自动连播、底栏显隐（#2072 #2115 #2122 #2117，2027-01-02，安卓 + iOS + 内核）
 
 - **ChromeOS 调亮度（#2072，安卓）**：ChromeOS 的安卓容器不理会窗口的 `screenBrightness`，也读不回来。按系统特性 `org.chromium.arc` 认出它，只在那里用黑色遮罩压暗画面，不再写窗口亮度；其他设备仍只调背光，不会暗两次。iOS 调的是 `UIScreen.brightness`，核对过代码，没有改。
