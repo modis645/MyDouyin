@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -43,6 +44,42 @@ func brokenRangeServer(t *testing.T, payload []byte, breaks int32, cut int) (*ht
 	}))
 	t.Cleanup(srv.Close)
 	return srv, &broken
+}
+
+func TestVODSegmentResumesAfterDrop(t *testing.T) {
+	fastProxyRetries(t)
+	const payload = "0123456789abcdef"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/index.m3u8" {
+			w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+			io.WriteString(w, "#EXTM3U\n#EXT-X-TARGETDURATION:5\n#EXTINF:5,\nmovie.ts\n#EXT-X-ENDLIST\n")
+			return
+		}
+		w.Header().Set("Content-Type", "video/mp2t")
+		if r.Header.Get("Range") == "bytes=6-15" {
+			w.Header().Set("Content-Range", "bytes 6-15/16")
+			w.WriteHeader(206)
+			io.WriteString(w, payload[6:])
+			return
+		}
+		w.Header().Set("Content-Length", "16")
+		io.WriteString(w, payload[:6])
+	}))
+	defer srv.Close()
+	u, release, err := localProxy.register(t.Context(), srv.URL+"/index.m3u8", nil, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	for _, line := range strings.Fields(getBody(t, u)) {
+		if strings.HasPrefix(line, "http://") {
+			if got := getBody(t, line); got != payload {
+				t.Fatalf("segment = %q", got)
+			}
+			return
+		}
+	}
+	t.Fatal("missing segment")
 }
 
 func mkvPayload(n int) []byte {

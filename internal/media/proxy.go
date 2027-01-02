@@ -947,12 +947,12 @@ func (r *proxyRoute) windowEnd(pos, end int64) int64 {
 	return pos + min(end-pos, vodRangeWindow-1)
 }
 
-// relayRootRange writes bytes pos..end of the root to w, from body when one is
+// relayRange writes bytes pos..end of a file or VOD segment to w, from body when one is
 // already open there (nil: none yet). When the upstream breaks off short of
 // end, or answers 502/503/504 for the next window (#1640), it asks again from
 // where it stopped, up to proxyResumeMax times, so the player gets every byte
 // its Content-Length promised (#1198).
-func (r *proxyRoute) relayRootRange(ctx context.Context, w io.Writer, body io.Reader, pos, partEnd, end, total int64) (written int64) {
+func (r *proxyRoute) relayRange(ctx context.Context, w io.Writer, body io.Reader, pos, partEnd, end, total int64, segment *http.Request, onBytes func(int)) (written int64) {
 	out := &trackedWriter{w: w}
 	var open io.Closer
 	defer func() {
@@ -964,7 +964,16 @@ func (r *proxyRoute) relayRootRange(ctx context.Context, w io.Writer, body io.Re
 	for pos <= end && ctx.Err() == nil {
 		if body == nil {
 			partEnd = r.windowEnd(pos, end)
-			resp, err := r.fetchRoot(ctx, http.MethodGet, http.Header{"Range": {fmt.Sprintf("bytes=%d-%d", pos, partEnd)}})
+			span := fmt.Sprintf("bytes=%d-%d", pos, partEnd)
+			var resp *http.Response
+			var err error
+			if segment == nil {
+				resp, err = r.fetchRoot(ctx, http.MethodGet, http.Header{"Range": {span}})
+			} else {
+				req := segment.Clone(ctx)
+				req.Header.Set("Range", span)
+				resp, err = fetch(r.client, req)
+			}
 			if err == nil && isRetryableUpstreamStatus(resp.StatusCode) {
 				VideoDiagf("proxy resume got HTTP %d for bytes=%d-%d", resp.StatusCode, pos, partEnd)
 				_ = resp.Body.Close()
@@ -983,7 +992,7 @@ func (r *proxyRoute) relayRootRange(ctx context.Context, w io.Writer, body io.Re
 				}
 				partEnd = min(last, end)
 				open = resp.Body
-				body = &progressReader{r: resp.Body, onBytes: r.noteBytes}
+				body = resp.Body
 				if start != pos {
 					// The upstream ignored Range: skip to where the player is.
 					if _, err = io.CopyN(io.Discard, body, pos); err != nil {
@@ -993,7 +1002,7 @@ func (r *proxyRoute) relayRootRange(ctx context.Context, w io.Writer, body io.Re
 			}
 		}
 		if body != nil {
-			n, err := io.CopyN(out, body, partEnd-pos+1)
+			n, err := io.CopyN(out, &progressReader{r: body, onBytes: onBytes}, partEnd-pos+1)
 			pos += n
 			written += n
 			if pos > end || out.err != nil || ctx.Err() != nil {
@@ -3076,6 +3085,7 @@ func (p *streamProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var resp *http.Response
+	var upReq *http.Request
 	var windowed bool
 	transform := route.responseTransformFor(isRoot, leaf)
 	// A byte offset into the decoded media has no meaning in the wrapper.
@@ -3102,7 +3112,6 @@ func (p *streamProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		resp, err = route.fetchRoot(reqCtx, method, extra)
 	} else {
-		var upReq *http.Request
 		upReq, err = http.NewRequestWithContext(reqCtx, method, target, nil)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
@@ -3296,21 +3305,22 @@ func (p *streamProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			at, _, _ := rootSpan(resp)
 			onBytes, whole = route.segmentBytes(target+"#"+segByteRange, at)
 		}
-		body = &progressReader{r: body, onBytes: onBytes}
 		out := io.Writer(w)
 		if route.renamesHEV1(r.URL.Path, ct) {
 			pw := &hev1PatchWriter{dst: w}
 			defer pw.Flush()
 			out = pw
 		} else if route.live && resp.ContentLength < 0 {
-			copyLiveFlushing(w, body)
+			copyLiveFlushing(w, &progressReader{r: body, onBytes: onBytes})
 			return
 		}
-		if ranged && isRoot && !route.live {
-			route.relayRootRange(reqCtx, out, body, start, partEnd, end, total)
+		if ranged && !route.live && (isRoot || leaf == "seg.ts" || leaf == "seg.aac" || leaf == "seg.m4s") {
+			if route.relayRange(reqCtx, out, body, start, partEnd, end, total, upReq, onBytes) == end-start+1 {
+				whole()
+			}
 			return
 		}
-		if _, err := io.Copy(out, body); err == nil {
+		if _, err := io.Copy(out, &progressReader{r: body, onBytes: onBytes}); err == nil {
 			whole()
 		}
 	}
@@ -3652,7 +3662,7 @@ func (p *streamProxy) serveCachedHead(w http.ResponseWriter, r *http.Request, ro
 	defer stop()
 
 	tailFirst = time.Since(t0)
-	fromFallback = route.relayRootRange(reqCtx, out, nil, pos, pos, end, total)
+	fromFallback = route.relayRange(reqCtx, out, nil, pos, pos, end, total, nil, route.noteBytes)
 	return true
 }
 
