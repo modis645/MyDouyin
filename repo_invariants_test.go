@@ -958,7 +958,6 @@ var hostPluginIDRefs = map[string]int{
 	"internal/plugin/host_http.go":                                        2,
 	"ios/MyDouyin/Core/MockMediaRepository.swift":                         7,
 	"ios/MyDouyin/Core/ModeRegistry.swift":                                6,
-	"ios/MyDouyin/Features/Browse/BrowseViewController.swift":             2,
 	"ios/MyDouyin/Features/Settings/AuthLoginControllers.swift":           1,
 	"tv/android/app/src/main/java/dev/margbug/mydouyin/tv/core/Models.kt": 3,
 	"tv/android/app/src/main/java/dev/margbug/mydouyin/tv/player/PlaybackController.kt":      1,
