@@ -293,7 +293,7 @@ func (cp *compiledPlugin) findEntryPath(manifestEntry string) (string, error) {
 			return "", err
 		}
 		if _, err := fs.Stat(cp.fsys, clean); err != nil {
-			return "", fmt.Errorf("plugin: entry %q not found: %w", raw, err)
+			return "", fmt.Errorf("缺少入口脚本 %q：%w", raw, err)
 		}
 		return clean, nil
 	}

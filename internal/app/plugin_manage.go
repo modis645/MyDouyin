@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"douyin/internal/hub"
@@ -399,6 +400,17 @@ func (a *app) pluginSourcesPanel(c *ui.Context) {
 				}
 			})
 		}
+
+		ui.Box(c).Height(1).Background(pal.hairline)
+		ui.Row(c.Key("plg-mkt-file-row")).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+				ui.Text(c, tl("本地插件包")).FontSize(12.5).FontWeight(500).TextColor(pal.text).SingleLine()
+				ui.Text(c, tl("选择电脑上的 .zip 或 .mdp 插件包，第三方插件也可以，安装前会列出它要的权限")).FontSize(11.5).TextColor(pal.muted)
+			})
+			if pluginActionButton(c, "plg-mkt-file", "导入本地 .zip", false, !a.pluginFilePicking) {
+				a.pickPluginFile()
+			}
+		})
 
 		ui.Box(c).Height(1).Background(pal.hairline)
 		ui.Row(c.Key("plg-mkt-auto-upd-row")).Gap(12).AlignItems(ui.Center).Children(func() {
@@ -860,6 +872,32 @@ func (a *app) pullAndInstallMarketItem(it plugin.MarketItem) {
 			}
 			if ierr := a.installPulledItem(it, bundle, false); ierr != nil {
 				a.toast = "安装插件失败：" + ierr.Error()
+			}
+		})
+	}()
+}
+
+// pickPluginFile has the user pick a plugin's package on this computer, and
+// asks before installing it, as for one from a link (#2119).
+func (a *app) pickPluginFile() {
+	a.pluginFilePicking = true
+	open, win := fqOpenDialogFn, a.win
+	go func() {
+		paths, err := open(mygo.OpenDialogOptions{
+			Parent: win, Title: tl("导入本地插件"),
+			Filters: []mygo.FileFilter{{Name: tl("插件包"), Extensions: []string{"zip", "mdp"}}},
+		})
+		var bundle plugin.Bundle
+		if err == nil && len(paths) > 0 {
+			bundle, err = plugin.BundleFromPath(paths[0])
+		}
+		a.post(func() {
+			a.pluginFilePicking = false
+			if err == nil && len(paths) > 0 {
+				err = a.askPluginInstall("", paths[0], bundle)
+			}
+			if err != nil {
+				a.toast = "导入插件失败：" + err.Error()
 			}
 		})
 	}()

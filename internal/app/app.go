@@ -1065,6 +1065,7 @@ type app struct {
 	pluginMenuOpen        string // the plugin whose ⋯ menu shows there
 	pluginMarketURLBox    ui.Handle
 	pluginURLPulling      bool
+	pluginFilePicking     bool
 	pluginInstalling      map[string]bool
 	pluginVerifying       map[string]bool
 	guestSigner           guestLiveSigner

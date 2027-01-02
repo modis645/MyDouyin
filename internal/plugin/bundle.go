@@ -21,6 +21,9 @@ const (
 	MaxArchiveBytes = maxBundleArchiveBytes
 )
 
+// utf8BOM starts a manifest.json saved by Windows Notepad.
+var utf8BOM = []byte("\xef\xbb\xbf")
+
 // SyncDir is where a companion sync carries plugin packages, one directory a
 // plugin, under the user's config directory.
 const SyncDir = "Douyin/plugins/"
@@ -95,9 +98,10 @@ func bundleFromDir(dir string) (Bundle, error) {
 	if err != nil {
 		return Bundle{}, fmt.Errorf("plugin: read manifest.json in %q: %w", dir, err)
 	}
+	manifestRaw = bytes.TrimPrefix(manifestRaw, utf8BOM)
 	var m Manifest
 	if err := json.Unmarshal(manifestRaw, &m); err != nil {
-		return Bundle{}, fmt.Errorf("plugin: invalid manifest.json: %w", err)
+		return Bundle{}, fmt.Errorf("manifest.json 格式有误：%w", err)
 	}
 	m.ID = strings.TrimSpace(m.ID)
 	if err := validatePluginID(m.ID); err != nil {
@@ -179,7 +183,7 @@ func BundleFromZipBytes(data []byte) (Bundle, error) {
 func bundleFromZipBytesSubdir(data []byte, subdir string) (Bundle, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		return Bundle{}, fmt.Errorf("plugin: open archive: %w", err)
+		return Bundle{}, fmt.Errorf("不是有效的 .zip 压缩包：%w", err)
 	}
 
 	subdir = strings.Trim(filepath.ToSlash(strings.TrimSpace(subdir)), "/")
@@ -189,7 +193,7 @@ func bundleFromZipBytesSubdir(data []byte, subdir string) (Bundle, error) {
 		if f.FileInfo().IsDir() {
 			continue
 		}
-		clean := path.Clean(strings.TrimPrefix(filepath.ToSlash(f.Name), "/"))
+		clean := path.Clean(strings.TrimPrefix(strings.ReplaceAll(f.Name, `\`, "/"), "/")) // Windows PowerShell 5 zips with backslashes
 		if clean == "." || strings.HasPrefix(clean, "../") || strings.Contains(clean, "/.") || strings.HasPrefix(clean, ".") || strings.HasPrefix(clean, "__MACOSX/") {
 			continue
 		}
@@ -221,7 +225,7 @@ func bundleFromZipBytesSubdir(data []byte, subdir string) (Bundle, error) {
 	}
 
 	if len(manifestKeys) == 0 {
-		return Bundle{}, errors.New("plugin: archive does not contain manifest.json")
+		return Bundle{}, errors.New("压缩包里没有 manifest.json，不是 MyDouyin 插件")
 	}
 	chosenManifest := manifestKeys[0]
 	for _, k := range manifestKeys {
@@ -234,10 +238,10 @@ func bundleFromZipBytesSubdir(data []byte, subdir string) (Bundle, error) {
 		prefix = dir + "/"
 	}
 
-	manifestRaw := rawEntries[chosenManifest]
+	manifestRaw := bytes.TrimPrefix(rawEntries[chosenManifest], utf8BOM)
 	var m Manifest
 	if err := json.Unmarshal(manifestRaw, &m); err != nil {
-		return Bundle{}, fmt.Errorf("plugin: invalid manifest.json: %w", err)
+		return Bundle{}, fmt.Errorf("manifest.json 格式有误：%w", err)
 	}
 	m.ID = strings.TrimSpace(m.ID)
 	if err := validatePluginID(m.ID); err != nil {

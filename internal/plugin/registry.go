@@ -733,7 +733,7 @@ func (r *Registry) Install(b Bundle) (Manifest, error) {
 		return Manifest{}, err
 	}
 	if _, err := compilePluginFS(m, memFS); err != nil {
-		return Manifest{}, fmt.Errorf("plugin %s: compile check failed: %w", m.ID, err)
+		return Manifest{}, fmt.Errorf("插件 %s 的脚本无法编译：%w", m.ID, err)
 	}
 
 	dst := filepath.Join(r.opts.PluginsDir, m.ID)
